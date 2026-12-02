@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.71 | `Fibonacci_Pro_17.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.70 with the Share popup fixed: in 1.70 it closed as soon as it opened. The calibration script is unchanged (1.66). |
+| 1.71.01 | `Fibonacci_Pro_18.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. The calibration script is unchanged (1.66). |
+| 1.71 | `Fibonacci_Pro_17.mq5` | Kept unchanged. Commit `2bcdac2`. 1.70 with the Share popup fixed: in 1.70 it closed as soon as it opened. |
 | 1.70 | `Fibonacci_Pro_16.mq5` | Kept unchanged. Commit `1d403ab`. 1.69 with settings shared between terminals (the Share button). Its Share popup closes as soon as it opens: use 1.71. |
 | 1.69 | `Fibonacci_Pro_15.mq5` | Kept unchanged. Commit `df9de19`. 1.68 with price points rayed forward, ends dragged by hand, buttons that act on one line, AS/LN/NY session names, and zones 120 days back. |
 | 1.68 | `Fibonacci_Pro_14.mq5` | Kept unchanged. Commit `20a63e4`. 1.67 with price point ray back to the chart's history, taken lines to the end of their day or week, quadrants and octants, bold labels and 120 days back. |
@@ -32,6 +33,67 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - Price point settings saved by 1.69, and the price points it rays, hides or extends on a chart, can't be read by 1.68 or 1.67 (details under 1.69).
 - Zone settings and zone presets with more than 60 days back can't be read by 1.68 or older.
 - 1.70 and 1.71 save their settings exactly as 1.69 does, so 1.69 opens everything they save. Older versions ignore the shared settings file.
+- Zone, price point and risk settings, and zone and price point presets, saved by 1.71.01 can't be read by 1.71 or older (details under 1.71.01). Its drawings file is the same as before.
+
+## 1.71.01
+
+The toolbar shows 1.71.01. MetaTrader's own version field takes two numbers only, so the indicator's properties in MetaTrader show 1.71.
+
+**Zone lines: where they end.** A zone's ... options (Zones window) set how far its lines run past the zone:
+- **High, low and 50% lines run:** Zone only, Until taken, End of day, End of week or Cast forward. Until taken (1.71: "Extend high/low until taken") now covers the 50% line too: it counts as taken once price has left it and comes back to it.
+- **Opening price line:** Off, To zone end, End of day, End of week or Cast forward.
+- **Cast forward** runs the lines a number of trading days past the zone's own trading day: 1 to 60 (5 to start with), set with - and + below. Weekends don't count.
+- A day ends at 17:00 New York, a week on Friday at 17:00 New York. Cast forward ends at 17:00 New York on its last day.
+- An end the chart can't place yet (beyond its last candle) is drawn to the right edge.
+- The hover info of a line past its zone says where it runs to, for example "Runs: Cast forward 2 trading days (to Wed 17:00 New York)".
+
+**Hover: zones no longer hide what is inside them.** With the ORG on, its zone used to cover the candles inside it, so their OHLC couldn't be read. The hover info now looks for:
+1. a line: a Fib level, a price point line or the edge of its zone, or a zone line;
+2. else the candle under the pointer, with a line naming the price point zones it is in ("In: ORG");
+3. else the inside of a price point zone (a gap, FPFVG or FPOB).
+
+Lines drawn exactly on top of each other are listed together, up to four, each once: Fib levels, price points and zone lines alike. Lines a pixel apart are not.
+
+**Risk tool: numbers on the lines.** The entry, stop and targets are lines with their numbers written on them, without the coloured boxes:
+- The entry is blue (dashed while it follows the market), the stop red, the targets green.
+- For a long, the numbers of the entry and the stop sit below their lines and those of the targets above theirs. For a short, the other way round.
+- When lines are closer than a line of text, their numbers move apart, so each stays readable.
+- The loss and profit areas are no longer shaded. **Shade the risk and reward areas**, in the Risk window, brings the shading back.
+
+**Ray, hide and row for zone lines and Fib levels.** The buttons of a selected price point now work on these lines too. What they change applies to this chart only.
+- **Zone lines** (high, low, 50% and opening price, also past the zone): click one to select it.
+  - **◀ Ray** rays it back to the chart's first candle. **Ray ▶** rays it forward to the right edge.
+  - **Hide** hides it. The zone's ... options show how many of its lines are hidden on this chart, with **Show them again**.
+  - **Row...** opens its zone in the Zones window.
+  - Drag the square at its right end to extend it (Esc puts it back). **Reset end** undoes that. A ray forward replaces a dragged end, and the other way round.
+  - Stored in a new file next to the chart's drawings (`.zln`), by zone and trading day, so it survives a rebuild of the zones.
+- **Fib levels:** click a level of a drawing; the drawing is selected as before, and that level with it. It is drawn a little bolder.
+  - **◀ Ray** and **Ray ▶** ray that one level left or right, or stop one level of a rayed drawing. Its label follows it. Stored next to the drawings (`.lvl`).
+  - **Hide** switches the level off in the drawing (Properties, Fibo levels switches it on again).
+  - **Edit...** opens the drawing's properties at its levels.
+
+**Price points: taken by which candles.** Parameters has a new row, **Taken by price of**:
+- **Any session:** any candle that trades through a level takes it, as before.
+- **Its own session:** only candles of the session a level formed in take it: later in that session, or the same session on following days. A session row's levels belong to that session. Any other level belongs to the session open when it formed (if several are open, the one that opened last), else the next one to open.
+- **Only:** only candles of the sessions switched on beside it (AS, LN, NY) take levels. With none switched on, every candle counts.
+- The sessions are the range high/low rows of the Sessions group (Asia, London and New York to start with). A candle counts when it overlaps the session: minute candles exactly, older hours refined to the minute.
+- Changing the rule works out every level's take again.
+
+**Price points: tabs of your own.** On the Price points tab of the window, **+ Tab** adds a tab of your own, up to four.
+- Name it in the box beside it. **Add** puts new rows in it, and a row's ... options move rows between tabs.
+- **Delete tab** removes it once it is empty.
+- Your tabs also appear in Parameters (switched on or off) and Visualization (their timeframes). They start on every timeframe.
+
+**Price points: a single time.** A range high/low row given the same start and end, for example 10:00 to 10:00, draws the opening price of that minute: the row becomes an Open row, and the status line says so.
+- Open rows show an end, the same as their start.
+- Typing a different end makes the row a range again. A row you made a single time gets its parts back (unless the indicator was restarted in between); any other draws its high and low.
+
+**Files:**
+- **Zone settings and presets** are schema 3, which adds where the lines end, the cast forward days and an identity for each zone. 1.71.01 reads the older files: zones that extended until taken keep doing so.
+- **Price point settings and presets** are schema 4, which adds the Taken by rule, the sessions that count and your tabs. Older files read as Any session.
+- **Risk settings** are schema 2, which adds the shading switch. Older files read with shading off.
+- 1.71 and older can't read these files: they fall back to their backup or their defaults, and report such a preset as invalid. Imported into 1.70 or 1.71, a shared settings file from 1.71.01 brings the drawing style and the drawing presets; the other parts are reported as not imported and kept as they were.
+- The `.zln` and `.lvl` files are new; older versions ignore them. A Fib level hidden with Hide is switched off in the drawing, so older versions show it switched off too.
 
 ## 1.71
 

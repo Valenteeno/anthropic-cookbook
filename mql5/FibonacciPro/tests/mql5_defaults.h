@@ -21,7 +21,10 @@ void CCanvas::Line(int,int,int,int,uint){}
 #ifndef TEST_OWN_FONT
 bool CCanvas::FontSet(const string&,int,uint,uint){return true;}
 #endif
-int CCanvas::TextWidth(const string& t){return (int)t.size()*6;}int CCanvas::TextHeight(const string&){return 14;}void CCanvas::TextOut(int,int,const string&,uint,uint){}
+int CCanvas::TextWidth(const string& t){return (int)t.size()*6;}int CCanvas::TextHeight(const string&){return 14;}
+#ifndef TEST_OWN_TEXTOUT
+void CCanvas::TextOut(int,int,const string&,uint,uint){}
+#endif
 double ChartGetDouble(long,ENUM_CHART_PROPERTY_DOUBLE,int){return 0;}
 // The chart's size in pixels, as a test sets it (0: unknown, as before).
 static int g_fake_chart_w=0,g_fake_chart_h=0;
@@ -66,12 +69,12 @@ string StringSubstr(const string& s,int st,int len){if(st<0 || st>=(int)s.size()
 double StringToDouble(const string& s){return std::atof(s.c_str());}long StringToInteger(const string& s){return std::atol(s.c_str());}
 datetime StringToTime(const string&){return 0;}bool StringToUpper(string& s){for(auto& c:s)c=(char)toupper(c);return true;}
 long TerminalInfoInteger(ENUM_TERMINAL_INFO_INTEGER){return 0;}string TimeToString(datetime t,int){return std::to_string(t);}
-int iBarShift(const string&,ENUM_TIMEFRAMES,datetime,bool){return -1;}
 #ifndef TEST_OWN_BARS
 int iBars(const string&,ENUM_TIMEFRAMES){return 0;}datetime iTime(const string&,ENUM_TIMEFRAMES,int){return 0;}
-#endif
+int iBarShift(const string&,ENUM_TIMEFRAMES,datetime,bool){return -1;}
 double iOpen(const string&,ENUM_TIMEFRAMES,int){return 0;}double iHigh(const string&,ENUM_TIMEFRAMES,int){return 0;}
 double iLow(const string&,ENUM_TIMEFRAMES,int){return 0;}double iClose(const string&,ENUM_TIMEFRAMES,int){return 0;}
+#endif
 #ifndef TEST_OWN_TIME
 datetime TimeTradeServer(){return 0;}datetime TimeGMT(){return 0;}datetime TimeCurrent(){return 0;}datetime TimeLocal(){return 0;}
 #endif
