@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_18.mq5 (1.71.01), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_19.mq5 (1.71.02), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -55,6 +55,7 @@ static std::vector<MqlRates> g_bars;
 // M1 bars as given; M5 and H1 requests get them grouped (as the terminal builds them).
 // M1 history can be cut off (g_m1_from), as a terminal's "Max bars in chart" does.
 static datetime g_m1_from=0;
+static datetime g_m5_from=0;   // M5 cut off the same way (with M1 cut too: no minutes at all)
 static long TfSec(ENUM_TIMEFRAMES tf){return tf==PERIOD_H1?3600:(tf==PERIOD_M5?300:60);}
 int CopyRates(const string&,ENUM_TIMEFRAMES tf,datetime from,datetime to,MQLArr<MqlRates>& r)
   {
@@ -62,6 +63,7 @@ int CopyRates(const string&,ENUM_TIMEFRAMES tf,datetime from,datetime to,MQLArr<
    for(auto& b:g_bars)
      {
       if(tf==PERIOD_M1 && b.time<g_m1_from)continue;
+      if(tf==PERIOD_M5 && b.time<g_m5_from)continue;
       long bt=(b.time/sec)*sec;
       if(bt<from || bt>to)continue;
       if(!r.v.empty() && r.v.back().time==bt){MqlRates& a=r.v.back();a.high=std::max(a.high,b.high);a.low=std::min(a.low,b.low);a.close=b.close;}
@@ -167,11 +169,12 @@ static void WritePointsV1(const string& name,FPPointConfig& c,int extra_flags,in
    int flags=(c.enabled?1:0)|(c.end_taken?2:0)|(c.merge?4:0)|(c.pin_left?8:0)|(c.offscreen?16:0)|(c.hover?32:0)|(c.fill?64:0)
              |(c.range_fill?128:0)|(c.alert_sound?256:0)|(c.alert_push?512:0)|extra_flags;
    FileWriteInteger(f,flags,4);
-   for(int g=0;g<6;g++)FileWriteInteger(f,(c.group_on[g]?1:0)|(c.group_tf[g]<<1),4);   // the six groups of 1.67 and 1.68
+   for(int g=0;g<(schema>=4?10:6);g++)FileWriteInteger(f,(c.group_on[g]?1:0)|(c.group_tf[g]<<1),4);   // six groups to 1.71, ten in 1.71.01
    FileWriteInteger(f,c.days_back,4);FileWriteInteger(f,c.weeks_back,4);FileWriteInteger(f,c.months_back,4);
    FileWriteInteger(f,c.taken_show,4);FileWriteInteger(f,c.week_open,4);FileWriteInteger(f,c.label_mode,4);FileWriteInteger(f,c.label_size,4);
    FileWriteInteger(f,c.opacity,4);FileWriteInteger(f,c.tint,4);
    if(schema>=2)FileWriteInteger(f,c.taken_end,4);
+   if(schema>=4){FileWriteInteger(f,c.taken_by,4);FileWriteInteger(f,c.ngroups,4);for(int g=6;g<10;g++)WText(f,c.gname[g]);}
    FileWriteInteger(f,c.count,4);
    for(int i=0;i<c.count;i++)
      {
@@ -180,7 +183,7 @@ static void WritePointsV1(const string& name,FPPointConfig& c,int extra_flags,in
       int v[]={c.rows[i].kind,c.rows[i].sub,c.rows[i].group,c.rows[i].start,c.rows[i].end,c.rows[i].len,c.rows[i].swing,c.rows[i].look,c.rows[i].parts,
                c.rows[i].style,c.rows[i].width,(int)c.rows[i].ink,c.rows[i].label,c.rows[i].ends,c.rows[i].sample,(int)c.rows[i].uid};
       for(int k=0;k<16;k++){if(k==15 && schema>=2)FileWriteInteger(f,c.rows[i].bold,4);FileWriteInteger(f,v[k],4);}
-      FileWriteInteger(f,(c.rows[i].enabled?1:0)|(c.rows[i].ray?2:0)|(c.rows[i].alert?4:0),4);
+      FileWriteInteger(f,(c.rows[i].enabled?1:0)|(c.rows[i].ray?2:0)|(c.rows[i].alert?4:0)|(schema>=4 && c.rows[i].counts?8:0),4);
      }
    FileWriteInteger(f,FPP_END,4);FileClose(f);
   }
@@ -1517,7 +1520,7 @@ int main()
     // Dropdowns and colour of a row (London is on page 4).
     PointsClick("Tab3");g_ppage=3;g_ui_dirty=true;BuildUI();
     PointsClick("Style26");CHECK(g_popup==20 && g_popup_items==6);DropdownChoice(2);ClosePopup();CHECK(g_pedit.rows[25].style==1);
-    PointsClick("Ends26");CHECK(g_popup==23 && g_popup_items==5);DropdownChoice(4);ClosePopup();CHECK(g_pedit.rows[25].ends==2);
+    PointsClick("Ends26");CHECK(g_popup==23 && g_popup_items==7);DropdownChoice(6);ClosePopup();CHECK(g_pedit.rows[25].ends==2);
     PointsClick("Label26");CHECK(g_popup==22);DropdownChoice(3);ClosePopup();CHECK(g_pedit.rows[25].label==3);
     PointsClick("Width26");CHECK(g_popup==21);DropdownChoice(2);ClosePopup();CHECK(g_pedit.rows[25].width==3);
     PointsClick("Color26");CHECK(g_popup==3 && g_picker_target==-2025);PickApply(clrGold);
@@ -1725,9 +1728,9 @@ int main()
      FPPointConfig r;CHECK(FPPReadFile("t68.points",r) && r.taken_end==2 && r.label_bold && r.days_back==120 && r.rows[lon].bold==1 && r.rows[lon].ends==4
                            && r.rows[asia].ends==3 && (r.rows[lon].parts&(FPPP_Q|FPPP_E))==(FPPP_Q|FPPP_E));
      c.days_back=121;CHECK(!FPPWriteFile("bad.points",c));c.days_back=120;
-     c.taken_end=3;CHECK(!FPPWriteFile("bad.points",c));c.taken_end=0;
+     c.taken_end=5;CHECK(!FPPWriteFile("bad.points",c));c.taken_end=0;
      c.rows[2].bold=3;CHECK(!FPPWriteFile("bad.points",c));c.rows[2].bold=0;
-     c.rows[2].ends=5;CHECK(!FPPWriteFile("bad.points",c));c.rows[2].ends=0;
+     c.rows[2].ends=7;CHECK(!FPPWriteFile("bad.points",c));c.rows[2].ends=0;
      c.rows[FindRow(c,"Midnight open")].parts|=FPPP_Q;CHECK(!FPPWriteFile("bad.points",c));}                       // an open has no range to split
     {FPPointConfig old=pc;old.rows[lon].ends=2;old.days_back=45;WritePointsV1("v1.points",old,1024);
      FPPointConfig r;CHECK(FPPReadFile("v1.points",r) && r.count==30 && r.days_back==45 && r.rows[lon].ends==2 && r.rows[1].enabled && r.rows[2].name=="NWOG");
@@ -1765,7 +1768,7 @@ int main()
     CHECK(RegFind(UIS("N.P64_26"))>=0 && RegFind(UIS("N.P128_26"))>=0 && RegFind(UIS("N.P64_29"))>=0 && RegFind(UIS("N.P64_9"))<0);
     PointsClick("P64_26");CHECK((g_pedit.rows[25].parts&FPPP_Q)!=0 && (g_pedit.rows[25].parts&FPPP_E)==0);
     PointsClick("P128_26");CHECK((g_pedit.rows[25].parts&FPPP_E)!=0);
-    PointsClick("Ends26");CHECK(g_popup==23 && g_popup_items==5);DropdownChoice(2);ClosePopup();CHECK(g_pedit.rows[25].ends==3);
+    PointsClick("Ends26");CHECK(g_popup==23 && g_popup_items==7);DropdownChoice(2);ClosePopup();CHECK(g_pedit.rows[25].ends==3);
     PointsClick("Ends26");DropdownChoice(3);ClosePopup();CHECK(g_pedit.rows[25].ends==4);
     PointsClick("Ends26");DropdownChoice(1);ClosePopup();CHECK(g_pedit.rows[25].ends==1);
     PointsClick("More26");CHECK(g_popup==16 && RegFind(Obj("Q.B1"))>=0);PPPopupClick(Obj("Q.B1"));CHECK(g_pedit.rows[25].bold==1);
@@ -2118,9 +2121,9 @@ int main()
     zc.zones[lz].ends=4;zc.zones[lz].cast=2;zc.zones[lz].open_line=3;
     CHECK(FPZWriteFile("e3.zones",zc));
     {FPZoneConfig r;CHECK(FPZReadFile("e3.zones",r) && r.zones[lz].ends==4 && r.zones[lz].cast==2 && r.zones[lz].open_line==3 && r.zones[lz].uid==zc.zones[lz].uid && r.zones[ak].ends==1);}
-    {FPZoneConfig b=zc;b.zones[lz].ends=5;CHECK(!FPZWriteFile("bad.zones",b));
+    {FPZoneConfig b=zc;b.zones[lz].ends=6;CHECK(!FPZWriteFile("bad.zones",b));
      b=zc;b.zones[lz].cast=0;CHECK(!FPZWriteFile("bad.zones",b));b=zc;b.zones[lz].cast=61;CHECK(!FPZWriteFile("bad.zones",b));
-     b=zc;b.zones[lz].open_line=5;CHECK(!FPZWriteFile("bad.zones",b));
+     b=zc;b.zones[lz].open_line=6;CHECK(!FPZWriteFile("bad.zones",b));
      b=zc;b.zones[lz].uid=b.zones[ak].uid;CHECK(!FPZWriteFile("bad.zones",b));b=zc;b.zones[lz].uid=0;CHECK(!FPZWriteFile("bad.zones",b));
      b=zc;b.zones[lz].cast=60;b.zones[lz].open_line=4;CHECK(FPZWriteFile("ok.zones",b));}
     {int f=FileOpen("v2.zones",FILE_WRITE|FILE_BIN,'\t',0);                                                        // as 1.71 wrote it
@@ -2397,6 +2400,8 @@ int main()
        // ... and back: from the chart's first candle (none known here: as far as it goes).
        Click(UIS("X.RayB"));g_dirty=true;Render();
        CHECK((g_zocc[o].lflags[0]&1)!=0 && FindZoneAt(100,yh,occ,kind) && occ==o && kind==1);
+       g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+       {bool left=false;for(auto& q:g_rects)if(!q.fill && q.y0<=yh && yh<=q.y1 && q.x1<x0-5)left=true;CHECK(left);}        // drawn from the left
        {MQLArr<string> ln;color c=clrNONE;ZoneTip(o,1,ln,c);std::vector<string> vl(ln.v.begin(),ln.v.end());CHECK(PPHasLine(vl,"Rayed back to the chart's first candle"));}
        CHECK(!FindZoneAt(100,yl,occ,kind) || occ!=o);                                                                 // the low: not rayed
        {ZLLoadFlags();CHECK(g_zlflag_n==1 && g_zlflags[0].uid==uid && g_zlflags[0].key==t16 && g_zlflags[0].part==0 && g_zlflags[0].flags==9);}
@@ -2420,6 +2425,8 @@ int main()
        ZLSetFlags(uid,t16,1,1,0);                                                                                      // the low rayed back: not hidden
        Click(UIS("X.Hide"));g_dirty=true;Render();
        CHECK(ZLHid(o,0) && !ZLSelValid() && ZLHiddenCount(uid)==1 && (!FindZoneAt(x0+50,yh,occ,kind) || kind!=1));
+       g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+       {bool drawn=false;for(auto& q:g_rects)if(!q.fill && q.y0<=yh && yh<=q.y1 && q.x0<=x0+50 && x0+50<=q.x1)drawn=true;CHECK(!drawn);}  // nor drawn
        ZLSetFlags(uid,t16,1,0,0);
        g_zcfg=g_zact;OpenZones();ZoneMorePopup(lz);g_ui_dirty=true;BuildUI();
        CHECK(g_texts[Obj("Q.HidL")]=="1 line hidden on this chart");
@@ -2428,6 +2435,7 @@ int main()
        // Drag the low's right end: from the zone's end, to the right; Esc puts it back; Reset end undoes it.
        BeginMouse(x0+50,yl);EndMouse(x0+50,yl);CHECK(ZLSelValid() && g_zsel_part==1);
        {int ex=0,ey=0;CHECK(ZLSelEnd(ex,ey) && ex==x1 && ey==yl);}
+       BeginMouse(x1-60,yl);CHECK(!g_ppdrag);EndMouse(x1-60,yl);CHECK(ZLSelValid() && g_zsel_part==1);               // on the line, away from its end: no drag
        BeginMouse(x1,yl);CHECK(g_ppdrag && g_ppdrag_kind==1);MoveMouse(x1+100,yl);CHECK(g_zocc[o].lend[1]==g_xy_t0+60L*(x1+100));
        {long lp=27;double dp=0;string sp="";OnChartEvent(CHARTEVENT_KEYDOWN,lp,dp,sp);}
        CHECK(!g_ppdrag && g_zocc[o].lend[1]==0);
@@ -2435,17 +2443,23 @@ int main()
        CHECK(!g_ppdrag && g_ppdrag_kind==0 && g_zocc[o].lend[1]==g_xy_t0+60L*(x1+120) && g_zlflag_n==1 && g_zlflags[0].part==1);
        g_dirty=true;Render();
        CHECK(g_zvis[v].xl==x1+118 && FindZoneAt(x1+60,yl,occ,kind) && occ==o && kind==6 && (!FindZoneAt(x1+150,yl,occ,kind) || kind!=6));
+       {int ex=0,ey=0;CHECK(ZLSelEnd(ex,ey) && ex==x1+118 && ey==yl);}                                               // the grip follows it
        g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Reset"))>=0);
        Click(UIS("X.Reset"));g_dirty=true;Render();CHECK(g_zocc[o].lend[1]==0 && g_zvis[v].xl==x1 && g_zlflag_n==0);
        // A ray forward replaces an end dragged by hand.
        BeginMouse(x1,yl);MoveMouse(x1+100,yl);EndMouse(x1+100,yl);CHECK(g_zocc[o].lend[1]>0);
        g_ui_dirty=true;BuildUI();Click(UIS("X.RayF"));CHECK(g_zocc[o].lend[1]==0 && (g_zocc[o].lflags[1]&8)!=0);
-       Click(UIS("X.RayF"));CHECK(g_zocc[o].lflags[1]==0 && g_zlflag_n==0);
+       // ... and a dragged end replaces a ray forward (its grip at the right edge).
+       g_dirty=true;Render();
+       {int ex=0,ey=0;CHECK(ZLSelEnd(ex,ey) && ex==g_width-1);BeginMouse(ex,yl);MoveMouse(x1+80,yl);EndMouse(x1+80,yl);}
+       CHECK((g_zocc[o].lflags[1]&8)==0 && g_zocc[o].lend[1]==g_xy_t0+60L*(x1+80));
+       g_ui_dirty=true;BuildUI();Click(UIS("X.Reset"));CHECK(g_zocc[o].lflags[1]==0 && g_zocc[o].lend[1]==0 && g_zlflag_n==0);
        // Not before the zone's start.
        BeginMouse(x0+50,yl);EndMouse(x0+50,yl);BeginMouse(x1,yl);MoveMouse(10,yl);CHECK(g_zocc[o].lend[1]==g_zocc[o].ts+60);PPDragCancel();
        // Row... opens the zone in the Zones window.
        BeginMouse(x0+50,yh);EndMouse(x0+50,yh);g_ui_dirty=true;BuildUI();
        Click(UIS("X.Row"));CHECK(g_zeditor && !ZLSelValid());CloseZones();
+       {int last=g_zcfg.count-1;OpenZonesAt(last);CHECK(g_zeditor && g_ztab==3 && g_zpage>0 && g_zpage==last/(int)MathMax(1,g_rows-1));CloseZones();}  // at its page
        // The opening line rayed back: from the chart's first candle to the zone.
        g_zact.zones[lz].open_line=1;g_dirty=true;Render();v=VisOf(lz,t16);
        {int yo=g_zvis[v].yo;CHECK(yo!=FP_OFF);
@@ -2536,7 +2550,7 @@ int main()
     long dtue=FPDaysFromCivil(2026,11,17);
     FPPointConfig pc;FPPDefaults(pc);
     int lon=FindRow(pc,"London"),asia=FindRow(pc,"Asia"),nys=FindRow(pc,"New York");
-    CHECK(pc.taken_by==0 && pc.ngroups==6 && pc.rows[lon].counts && FPP_SCHEMA==4);
+    CHECK(pc.taken_by==0 && pc.ngroups==6 && pc.rows[lon].counts && FPP_SCHEMA>=4);
     g_pact=pc;
     // ---- windows: wrapping past midnight; a candle that overlaps a session
     CHECK(FPPInWindow(1200,1140,240) && FPPInWindow(100,1140,240) && !FPPInWindow(300,1140,240) && FPPInWindow(600,480,1020) && !FPPInWindow(1020,480,1020));
@@ -2630,6 +2644,255 @@ int main()
     PointsClick("OK");CHECK(!g_peditor && g_pcfg.ngroups==10 && g_pcfg.taken_by==2);
     {FPPointConfig r;CHECK(FPPReadFile("mem171p.points",r) && r.ngroups==10 && r.gname[9]=="Tab 4");}
     g_pcfg=pc;g_pact=pc;g_pocc_n=0;
+   }
+
+
+   // ==== 1.71.02: price points -- taken lines cast forward a number of trading days, or kept on until
+   // the look back drops their day (at the end of a trading day, 17:00 New York)
+   {
+    g_zact.enabled=false;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+    g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
+    g_width=1000;g_height=600;g_tf=4;g_cull_ok=false;g_view_scale=0;g_view_max=1.2;g_m1_from=0;g_first_bar=0;g_chart.clear();
+    g_psel_uid=0;g_pflag_n=0;g_pflag_store="mem1712.pts";g_disk.erase("mem1712.pts");g_pocc_n=0;PPClearSel();
+    long dtue=FPDaysFromCivil(2026,11,17);
+    FPPointConfig pc;FPPDefaults(pc);int lon=FindRow(pc,"London");
+    CHECK(FPP_SCHEMA==5 && pc.taken_cast==5 && pc.taken_end==0 && pc.end_taken);
+    // ---- the five choices in Parameters, and a row's own
+    {FPPoint p=pc.rows[lon];g_pact=pc;
+     for(int k=0;k<5;k++){g_pact.taken_end=k;p.ends=0;CHECK(FPPEndMode(p)==k);}
+     g_pact.taken_end=0;p.ends=5;CHECK(FPPEndMode(p)==3);p.ends=6;CHECK(FPPEndMode(p)==4);p.ends=2;CHECK(FPPEndMode(p)==-1);
+     p.ends=0;g_pact.taken_end=4;g_pact.end_taken=false;CHECK(FPPEndMode(p)==-1);}
+    // ---- where they end: cast forward from the trading day of the take, weekends skipped
+    g_pact=pc;g_pact.taken_cast=2;
+    CHECK(FPPTakenEnd(SV(2026,11,17,13,5),3)==SV(2026,11,19,17,0));                                               // Tuesday: Thursday 17:00
+    CHECK(FPPTakenEnd(SV(2026,11,20,10,0),3)==SV(2026,11,24,17,0));                                               // Friday: Tuesday
+    g_pact.taken_cast=1;CHECK(FPPTakenEnd(SV(2026,11,17,18,0),3)==SV(2026,11,19,17,0));                          // after 17:00: Wednesday's day
+    CHECK(FPPTakenEnd(SV(2026,11,17,13,5),4)==(datetime)FP_FAR_FUTURE && FPPTakenEnd(SV(2026,11,17,13,5),0)==SV(2026,11,17,13,5));
+    // ---- drawn: Tuesday's London high, taken at 13:05
+    auto Line=[&](int occ,int part)->int{for(int k=0;k<g_ppline_n;k++)if(g_ppline[k].occ==occ && g_ppline[k].part==part)return k;return -1;};
+    auto Build=[&](int days){g_pcfg.days_back=days;g_pact=g_pcfg;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}};
+    g_xy_t0=SV(2026,11,17,0,0);
+    g_test_now=SV(2026,11,17,14,0);PPMakeBars(g_test_now);g_pcfg=pc;Build(3);
+    int l=OccOf(lon,dtue),yy=0,xt=0,xc=0;CHECK(l>=0 && g_pocc[l].tk[0]==SV(2026,11,17,13,5));
+    XY(SV(2026,11,17,13,5),1.105,xt,yy);
+    {int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==xt && g_ppline[k].taken);}                                     // at the take
+    g_pact.taken_end=4;g_dirty=true;Render();
+    {int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==g_width-1 && g_ppline[k].taken && g_ppline[k].alpha<255);}    // kept on, drawn as taken
+    g_pact.taken_show=2;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==g_width-1 && g_ppline[k].alpha==255);}
+    g_pact.taken_show=1;g_dirty=true;Render();CHECK(Line(l,0)<0);                                                 // Hide: hidden as before
+    g_pact.taken_show=0;
+    // Cast forward 2 trading days: the right edge while Thursday 17:00 is still to come, then there.
+    g_pact.taken_end=3;g_pact.taken_cast=2;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==g_width-1);}
+    g_test_now=SV(2026,11,20,12,0);PPMakeBars(g_test_now);g_pcfg=g_pact;Build(4);
+    l=OccOf(lon,dtue);XY(SV(2026,11,19,17,0),1.105,xc,yy);
+    {int k=l>=0?Line(l,0):-1;CHECK(k>=0 && g_ppline[k].x1==xc && g_ppline[k].taken);}
+    // A row's own choice, whatever Parameters says.
+    g_pact.taken_end=0;g_pact.rows[lon].ends=5;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==xc);}
+    g_pact.rows[lon].ends=6;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==g_width-1);}
+    g_pact.rows[lon].ends=0;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==xt);}
+    // The hover info says where a taken line runs to.
+    {MQLArr<string> ln;color c=clrNONE;g_pact.taken_end=3;PPTip(l,0,ln,c);std::vector<string> v3(ln.v.begin(),ln.v.end());
+     CHECK(PPHasLine(v3,"Runs\tCast forward 2 trading days (to Thu 17:00 New York)"));
+     g_pact.taken_end=4;PPTip(l,0,ln,c);std::vector<string> v4(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v4,"Runs\tUntil its day leaves the look back"));
+     g_pact.taken_end=1;PPTip(l,0,ln,c);std::vector<string> v1(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v1,"Runs\tTo the end of that day"));
+     g_pact.taken_end=0;PPTip(l,0,ln,c);std::vector<string> v0(ln.v.begin(),ln.v.end());
+     bool runs=false;for(auto& q:v0)if(q.rfind("Runs\t",0)==0)runs=true;CHECK(!runs);
+     g_pact.taken_end=4;g_pocc[l].pflags[FPPTarget(g_pact.rows[lon].kind,0)]|=8;PPTip(l,0,ln,c);std::vector<string> vf(ln.v.begin(),ln.v.end());
+     runs=false;for(auto& q:vf)if(q.rfind("Runs\t",0)==0)runs=true;CHECK(!runs && PPHasLine(vf,"Rayed forward to the right edge"));   // rayed: says that instead
+     g_pocc[l].pflags[FPPTarget(g_pact.rows[lon].kind,0)]&=~8;}
+    // ---- kept on until the look back drops its day: at the end of a trading day (17:00 New York)
+    {g_pcfg=pc;g_pcfg.taken_end=4;g_pcfg.days_back=2;g_pact=g_pcfg;
+     g_test_now=SV(2026,11,18,16,59);PPMakeBars(g_test_now);g_pocc_dirty=true;
+     ulong tk=90000000;for(int f=0;f<3;f++){tk+=1000;PPTick(tk);}for(int f=0;f<40;f++){g_dirty=true;Render();}
+     l=OccOf(lon,dtue);CHECK(l>=0 && g_pocc[l].tk[0]==SV(2026,11,17,13,5));
+     {int k=l>=0?Line(l,0):-1;CHECK(k>=0 && g_ppline[k].x1==g_width-1 && g_ppline[k].taken);}
+     g_test_now=SV(2026,11,18,17,1);tk+=1000;PPTick(tk);g_dirty=true;Render();
+     CHECK(OccOf(lon,dtue)<0 && OccOf(lon,dtue+1)>=0);}                                                           // Tuesday's gone, Wednesday's kept
+    // ---- the window: the choices, the days, a row's own
+    g_test_now=SV(2026,11,17,14,0);PPMakeBars(g_test_now);
+    g_pcfg=pc;g_pstore="mem1712p.points";g_disk.erase("mem1712p.points");OpenPoints();g_ptab=0;g_ui_dirty=true;BuildUI();
+    CHECK(RegFind(UIS("N.TakenEnd3"))>=0 && RegFind(UIS("N.TakenEnd4"))>=0 && RegFind(UIS("N.CastDn"))>=0 && RegFind(UIS("N.CastUp"))>=0);
+    CHECK(g_texts[UIS("N.TakenEnd3")]=="Cast forward" && g_texts[UIS("N.TakenEnd4")]=="Look back");
+    CHECK(g_texts[UIS("N.TCastV")]=="5 trading days past the day a line was taken");
+    PointsClick("TakenEnd4");CHECK(g_pedit.taken_end==4 && g_pact.taken_end==4);PointsClick("TakenEnd3");CHECK(g_pedit.taken_end==3);
+    PointsClick("CastUp");CHECK(g_pedit.taken_cast==6 && g_pact.taken_cast==6);
+    for(int k=0;k<10;k++)PointsClick("CastDn");CHECK(g_pedit.taken_cast==1);
+    g_ui_dirty=true;BuildUI();CHECK(g_texts[UIS("N.TCastV")]=="1 trading day past the day a line was taken");
+    g_pedit.taken_cast=60;PointsClick("CastUp");CHECK(g_pedit.taken_cast==60);
+    // Parameters fits above the window's buttons, at the fewest table rows (the shortest window), with
+    // tabs of your own too.
+    {int kr=g_rows;g_rows=6;FPPointConfig kp=g_pedit;
+     for(int ng=6;ng<=10;ng+=4)
+       {
+        g_pedit=kp;for(int k=6;k<ng;k++)PPAddTab();g_ptab=0;g_ui_dirty=true;BuildUI();
+        int t=RegFind(UIS("N.Test")),ok=RegFind(UIS("N.OK"));
+        CHECK(g_pedit.ngroups==ng && t>=0 && ok>=0 && g_reg[t].y+g_reg[t].h+U(4)<=g_reg[ok].y);
+       }
+     g_rows=kr;g_pedit=kp;}
+    g_pedit=pc;g_pfilter=-1;g_ptab=3;
+    for(int pg=0;pg<8;pg++){g_ppage=pg;g_ui_dirty=true;BuildUI();if(RegFind(UIS("N.Ends26"))>=0)break;}                // London's page
+    PointsClick("Ends26");CHECK(g_popup==23 && g_popup_items==7);DropdownChoice(4);ClosePopup();CHECK(g_pedit.rows[25].ends==5);
+    g_ui_dirty=true;BuildUI();CHECK(g_texts[UIS("N.Ends26")]=="Cast v");
+    PointsClick("Ends26");DropdownChoice(5);ClosePopup();CHECK(g_pedit.rows[25].ends==6);
+    g_ui_dirty=true;BuildUI();CHECK(g_texts[UIS("N.Ends26")]=="Look back v");
+    PointsClick("Ends26");DropdownChoice(0);ClosePopup();CHECK(g_pedit.rows[25].ends==0);
+    ClosePoints();
+    // ---- the file: schema 5 keeps the days; a 1.71.01 file (schema 4) reads with 5
+    {FPPointConfig c=pc;c.taken_end=4;c.taken_cast=12;c.rows[lon].ends=6;c.rows[0].ends=5;
+     CHECK(FPPWriteFile("t5.points",c));
+     FPPointConfig r;CHECK(FPPReadFile("t5.points",r) && r.taken_end==4 && r.taken_cast==12 && r.rows[lon].ends==6 && r.rows[0].ends==5);
+     FPPointConfig b=c;b.taken_cast=0;CHECK(!FPPWriteFile("bad.points",b));b.taken_cast=61;CHECK(!FPPWriteFile("bad.points",b));
+     b=c;b.taken_end=5;CHECK(!FPPWriteFile("bad.points",b));b=c;b.rows[0].ends=7;CHECK(!FPPWriteFile("bad.points",b));
+     FPPointConfig old=pc;old.taken_by=2;old.ngroups=7;old.gname[6]="Mine";
+     WritePointsV1("v4.points",old,0,4);
+     FPPointConfig o;o.taken_cast=33;CHECK(FPPReadFile("v4.points",o) && o.taken_cast==5 && o.taken_by==2 && o.ngroups==7 && o.gname[6]=="Mine");}
+    g_pcfg=pc;g_pact=pc;g_pocc_n=0;
+   }
+
+   // ==== 1.71.02: zones -- lines kept on until the look back (Days back) drops the zone's day
+   {
+    g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
+    g_width=1000;g_height=600;g_tf=4;g_view_scale=2;g_view_max=1.2;g_cull_ok=false;g_drag=0;g_prev_down=false;g_first_bar=0;g_chart.clear();
+    g_pact.enabled=false;g_psel_uid=0;PPClearSel();
+    g_zlflag_store="mem1712.zln";g_disk.erase(g_zlflag_store);g_zlflag_n=0;
+    long t16=FPDaysFromCivil(2026,11,16);
+    FPZoneConfig zc;FPZoneDefaults(zc,false);int lz=FindZone(zc,"London KZ");
+    for(int q=0;q<zc.count;q++)zc.zones[q].enabled=q==lz;
+    zc.zones[lz].box=true;zc.zones[lz].midline=true;zc.zones[lz].ends=5;zc.zones[lz].open_line=5;
+    // ---- the file keeps it (6 is refused)
+    CHECK(FPZWriteFile("lb.zones",zc));
+    {FPZoneConfig r;CHECK(FPZReadFile("lb.zones",r) && r.zones[lz].ends==5 && r.zones[lz].open_line==5);}
+    {FPZoneConfig b=zc;b.zones[lz].ends=6;CHECK(!FPZWriteFile("bad.zones",b));b=zc;b.zones[lz].open_line=6;CHECK(!FPZWriteFile("bad.zones",b));}
+    // ---- the options popup: Look back for both rows of choices, inside its wider frame
+    g_zcfg=zc;OpenZones();ZoneMorePopup(lz);CHECK(g_popup==15);
+    {bool inside=true;
+     for(int k=0;k<6;k++)
+       {int e=RegFind(Obj("Q.Ends"+IntegerToString(k))),q=RegFind(Obj("Q.Open"+IntegerToString(k)));
+        if(e<0 || q<0 || g_reg[e].x+g_reg[e].w>g_popup_x+g_popup_w || g_reg[q].x+g_reg[q].w>g_popup_x+g_popup_w)inside=false;}
+     int d=RegFind(Obj("Q.Done"));CHECK(inside && d>=0 && g_reg[d].x+g_reg[d].w<=g_popup_x+g_popup_w);
+     CHECK(g_texts[Obj("Q.Ends5")]=="Look back" && g_texts[Obj("Q.Open5")]=="Look back");}
+    ZonePopupClick(Obj("Q.Ends1"));CHECK(g_zedit.zones[lz].ends==1);ZonePopupClick(Obj("Q.Ends5"));CHECK(g_zedit.zones[lz].ends==5);
+    ZonePopupClick(Obj("Q.Open2"));CHECK(g_zedit.zones[lz].open_line==2);ZonePopupClick(Obj("Q.Open5"));CHECK(g_zedit.zones[lz].open_line==5);
+    ClosePopup();CloseZones();
+    // ---- drawn: every line to the right edge, taken or not; takes are tracked and drawn faint
+    g_zact=zc;g_zact.broker_mode=1;g_zact.days_back=3;ZoneResolveBroker();
+    g_test_now=(datetime)FPNYToServer(NY(2026,11,17,10,15),1,2);
+    MakeBars(FPNYToServer(NY(2026,11,14,0,0),1,2),(long)g_test_now);
+    g_xy_t0=FPNYToServer(NY(2026,11,16,2,0),1,2)-200*60;                                                             // Monday's London KZ: x 198..378
+    g_zocc_dirty=true;for(int f=0;f<10;f++){g_dirty=true;Render();}
+    auto VisOf=[&](int zone,long day){for(int q=0;q<g_zvis_n;q++){int o=g_zvis[q].occ;if(g_zocc[o].zone==zone && g_zocc[o].day==(int)day)return q;}return -1;};
+    int v=VisOf(lz,t16);CHECK(v>=0);
+    if(v>=0)
+      {
+       int o=g_zvis[v].occ,x1=g_zvis[v].x1,yh=g_zvis[v].yh,yl=g_zvis[v].yl;
+       CHECK(g_zocc[o].scan_to>0);                                                                                    // its takes are looked for
+       CHECK(g_zvis[v].xh==g_width-1 && g_zvis[v].xl==g_width-1 && g_zvis[v].xm==g_width-1 && g_zvis[v].xe==g_width-1);
+       uchar la=(uchar)MathRound(255*MathMin(1.0,ZoneAlpha(o,1.0)));
+       auto AlphaAt=[&](int y){uint a=0;for(auto& q:g_rects)if(!q.fill && q.y0<=y && y<=q.y1 && q.x0>x1+5 && q.x1<g_width-5)a=std::max(a,q.c>>24);return a;};
+       // The high taken, the low not: the high drawn faint past the zone (the opening line, on the same
+       // pixels here, switched off to see it).
+       g_zact.zones[lz].open_line=0;
+       g_zocc[o].hi_taken=g_zocc[o].te+3600;g_zocc[o].lo_taken=0;g_zocc[o].scan_to=g_test_now;
+       g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+       CHECK(g_zocc[o].lo_taken==0 && AlphaAt(yh)==(uint)(la*90/255) && AlphaAt(yl)==(uint)la);
+       g_zact.zones[lz].ends=1;g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+       CHECK(AlphaAt(yh)==(uint)la);g_zact.zones[lz].ends=5;                                                         // Until taken: to the take, as set
+       // New candles are read each second: one under the low takes it.
+       {MqlRates r{};r.time=g_test_now+60;r.open=g_zocc[o].lo;r.close=g_zocc[o].lo;r.high=g_zocc[o].lo;r.low=g_zocc[o].lo-0.001;g_bars.push_back(r);
+        g_zocc[o].scan_to=r.time;g_test_now+=90;ulong tk=95000000;ZoneTick(tk);CHECK(g_zocc[o].lo_taken==r.time);
+        // The forming minute is read again: a take late in it counts.
+        g_zocc[o].hi_taken=0;MqlRates f{};f.time=r.time+60;f.open=g_zocc[o].hi;f.close=g_zocc[o].hi;f.high=g_zocc[o].hi;f.low=g_zocc[o].hi-0.0002;
+        g_bars.push_back(f);g_zocc[o].scan_to=f.time;g_test_now=f.time+20;tk+=1000;ZoneTick(tk);CHECK(g_zocc[o].hi_taken==0);
+        g_bars.back().high=g_zocc[o].hi+0.0002;g_test_now=f.time+50;tk+=1000;ZoneTick(tk);CHECK(g_zocc[o].hi_taken==f.time);
+        g_zocc[o].hi_taken=g_zocc[o].te+3600;}
+       g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;CHECK(AlphaAt(yl)==(uint)(la*90/255));
+       // Selected, a taken line reads at full strength.
+       BeginMouse(x1+100,yh);EndMouse(x1+100,yh);CHECK(ZLSelValid() && g_zsel_part==0);
+       g_rects.clear();g_rec=true;g_dirty=true;Render();g_rec=false;CHECK(AlphaAt(yh)==(uint)la);PPClearSel();
+       g_zact.zones[lz].open_line=5;g_dirty=true;Render();
+       // Its hover info: where it runs, and when price took it.
+       {MQLArr<string> ln;color c=clrNONE;ZoneTip(o,5,ln,c);std::vector<string> vl(ln.v.begin(),ln.v.end());
+        CHECK(PPHasLine(vl,"Runs\tUntil its day leaves Days back"));
+        bool st=false;for(auto& q:vl)if(q.rfind("Status\tTaken ",0)==0)st=true;CHECK(st);
+        ZoneTip(o,4,ln,c);std::vector<string> v4(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v4,"Runs\tUntil its day leaves Days back"));}
+       // Never culled while it is kept on: a view long after it.
+       g_cull_ok=true;g_vt0=(datetime)FPNYToServer(NY(2026,11,17,9,0),1,2);g_vt1=g_vt0+3600;g_dirty=true;Render();
+       CHECK(VisOf(lz,t16)>=0);
+       g_zact.zones[lz].ends=0;g_zact.zones[lz].open_line=0;g_dirty=true;Render();CHECK(VisOf(lz,t16)<0);
+       g_zact.zones[lz].ends=5;g_zact.zones[lz].open_line=5;g_cull_ok=false;
+      }
+    // ---- dropped with its day, at the end of a trading day (17:00 New York)
+    {g_zact.days_back=2;ulong tk=96000000;
+     g_test_now=(datetime)FPNYToServer(NY(2026,11,17,16,59),1,2);MakeBars(FPNYToServer(NY(2026,11,14,0,0),1,2),(long)g_test_now);
+     tk+=1000;ZoneTick(tk);for(int f=0;f<10;f++){g_dirty=true;Render();}CHECK(VisOf(lz,t16)>=0);
+     g_test_now=(datetime)FPNYToServer(NY(2026,11,17,17,1),1,2);tk+=1000;ZoneTick(tk);for(int f=0;f<3;f++){g_dirty=true;Render();}
+     CHECK(VisOf(lz,t16)<0 && VisOf(lz,t16+1)>=0);}                                                                // Monday's gone, Tuesday's kept
+    // ---- takes over the zone's whole life: after its first week by the hour, then the minute (to 1.71.01
+    // only the first week was looked at)
+    {g_zact=zc;g_zact.broker_mode=1;g_zact.days_back=20;ZoneResolveBroker();
+     g_test_now=(datetime)FPNYToServer(NY(2026,11,17,10,15),1,2);
+     g_bars.clear();
+     for(long t=FPNYToServer(NY(2026,11,1,0,0),1,2);t<=(long)g_test_now;t+=60)
+       {MqlRates r{};r.time=t;r.open=1.1005;r.close=1.1005;r.high=1.1006;r.low=1.1004;g_bars.push_back(r);}
+     auto Set=[&](int d,int hh,int mm,double hi,double lo){long t=FPNYToServer(NY(2026,11,d,hh,mm),1,2);for(auto& b:g_bars)if(b.time==t){b.high=hi;b.low=lo;}};
+     Set(2,3,0,1.1010,1.1004);Set(2,4,0,1.1006,1.0990);                                                           // Monday 2nd's London KZ: 1.0990 to 1.1010
+     Set(12,10,23,1.1012,1.1004);                                                                                  // its high taken ten days on
+     Set(13,14,30,1.1006,1.0999);                                                                                  // its 50% line (1.1000) the day after
+     ZonesBuild();
+     long d2=FPDaysFromCivil(2026,11,2);int o=-1;for(int q=0;q<g_zocc_n;q++)if(g_zocc[q].zone==lz && g_zocc[q].day==(int)d2)o=q;
+     CHECK(o>=0);
+     if(o>=0)
+       {
+        ZoneData(o,g_test_now);CHECK(g_zocc[o].state==1 && std::fabs(g_zocc[o].hi-1.1010)<1e-9 && std::fabs(g_zocc[o].lo-1.0990)<1e-9);
+        for(int k=0;k<6;k++)ZoneExtend(o,g_test_now);
+        CHECK(g_zocc[o].hi_taken==(datetime)FPNYToServer(NY(2026,11,12,10,23),1,2) && g_zocc[o].mid_taken==(datetime)FPNYToServer(NY(2026,11,13,14,30),1,2));
+        CHECK(g_zocc[o].lo_taken==0 && g_zocc[o].scan_to>=g_test_now-60);                                         // read up to now
+        // ... and on from there minute by minute (the last day isn't read by the hour).
+        {MqlRates r{};r.time=g_test_now+300;r.open=1.1005;r.close=1.1005;r.high=1.1006;r.low=1.0985;g_bars.push_back(r);
+         datetime keep=g_test_now;g_test_now=r.time+30;ZoneExtend(o,g_test_now);CHECK(g_zocc[o].lo_taken==r.time);
+         g_bars.pop_back();g_test_now=keep;g_zocc[o].lo_taken=0;}
+        // A low taken in the hours (no 50% line to look for here).
+        {g_zact.zones[lz].midline=false;Set(11,8,15,1.0995,1.0985);
+         g_zocc[o].hi_taken=0;g_zocc[o].lo_taken=0;g_zocc[o].mid_taken=0;g_zocc[o].mid_away=false;g_zocc[o].scan_to=0;
+         for(int k=0;k<6;k++)ZoneExtend(o,g_test_now);
+         CHECK(g_zocc[o].lo_taken==(datetime)FPNYToServer(NY(2026,11,11,8,15),1,2) && g_zocc[o].hi_taken==(datetime)FPNYToServer(NY(2026,11,12,10,23),1,2));
+         Set(11,8,15,1.1006,1.1004);g_zact.zones[lz].midline=true;}
+        // The 50% line over whole hours: an hour away from it counts as price having left it.
+        {std::vector<MqlRates> keep=g_bars;
+         long a=FPNYToServer(NY(2026,11,2,5,0),1,2),b=FPNYToServer(NY(2026,11,9,5,0),1,2),c=FPNYToServer(NY(2026,11,13,14,0),1,2);
+         for(auto& q:g_bars)
+           {
+            if(((long)q.time>=a && (long)q.time<b) || ((long)q.time>=c && (long)q.time<c+3600)){q.low=1.0999;q.high=1.1006;}   // on it all along
+            if(q.high>1.1010)q.high=1.1006;                                                                          // nothing else taken first
+           }
+         g_zocc[o].hi_taken=0;g_zocc[o].lo_taken=0;g_zocc[o].mid_taken=0;g_zocc[o].mid_away=false;g_zocc[o].scan_to=0;
+         for(int k=0;k<6;k++)ZoneExtend(o,g_test_now);
+         CHECK(g_zocc[o].mid_taken==(datetime)c && g_zocc[o].hi_taken==0);
+         g_bars=keep;}
+        // No minutes at all that far back (M1 and M5 both cut): the hour.
+        g_zocc[o].hi_taken=0;g_zocc[o].lo_taken=0;g_zocc[o].mid_taken=0;g_zocc[o].mid_away=false;g_zocc[o].scan_to=0;
+        g_m1_from=(datetime)FPNYToServer(NY(2026,11,14,0,0),1,2);g_m5_from=g_m1_from;
+        for(int k=0;k<6;k++)ZoneExtend(o,g_test_now);
+        CHECK(g_zocc[o].hi_taken==(datetime)FPNYToServer(NY(2026,11,12,10,0),1,2) && g_zocc[o].mid_taken==(datetime)FPNYToServer(NY(2026,11,13,14,0),1,2));
+        g_m1_from=0;g_m5_from=0;
+        // Without minutes that far back: the five-minute candle.
+        g_zocc[o].hi_taken=0;g_zocc[o].mid_taken=0;g_zocc[o].mid_away=false;g_zocc[o].scan_to=0;
+        g_m1_from=(datetime)FPNYToServer(NY(2026,11,14,0,0),1,2);
+        for(int k=0;k<6;k++)ZoneExtend(o,g_test_now);
+        CHECK(g_zocc[o].hi_taken==(datetime)FPNYToServer(NY(2026,11,12,10,20),1,2) && g_zocc[o].mid_taken==(datetime)FPNYToServer(NY(2026,11,13,14,30),1,2));
+        g_m1_from=0;
+        // No candles at all for a stretch (missing history): passed over, not stuck at.
+        {std::vector<MqlRates> keep=g_bars,cut;
+         long a=FPNYToServer(NY(2026,11,2,5,0),1,2),b=FPNYToServer(NY(2026,11,16,12,0),1,2);
+         for(auto& q:g_bars)if(!((long)q.time>a && (long)q.time<b))cut.push_back(q);
+         g_bars=cut;Set(17,9,0,1.1013,1.1004);                                                                       // taken in the last day
+         g_zocc[o].hi_taken=0;g_zocc[o].mid_taken=0;g_zocc[o].mid_away=false;g_zocc[o].scan_to=0;
+         for(int k=0;k<8;k++)ZoneExtend(o,g_test_now);
+         CHECK(g_zocc[o].hi_taken==(datetime)FPNYToServer(NY(2026,11,17,9,0),1,2) && g_zocc[o].mid_taken==0);
+         g_bars=keep;}
+       }
+    }
+    g_zact.enabled=false;g_zcfg.enabled=false;
    }
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);

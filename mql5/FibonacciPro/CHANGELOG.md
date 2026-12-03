@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.71.01 | `Fibonacci_Pro_18.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. The calibration script is unchanged (1.66). |
+| 1.71.02 | `Fibonacci_Pro_19.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. The calibration script is unchanged (1.66). |
+| 1.71.01 | `Fibonacci_Pro_18.mq5` | Kept unchanged. Commit `acaf71c`. 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. |
 | 1.71 | `Fibonacci_Pro_17.mq5` | Kept unchanged. Commit `2bcdac2`. 1.70 with the Share popup fixed: in 1.70 it closed as soon as it opened. |
 | 1.70 | `Fibonacci_Pro_16.mq5` | Kept unchanged. Commit `1d403ab`. 1.69 with settings shared between terminals (the Share button). Its Share popup closes as soon as it opens: use 1.71. |
 | 1.69 | `Fibonacci_Pro_15.mq5` | Kept unchanged. Commit `df9de19`. 1.68 with price points rayed forward, ends dragged by hand, buttons that act on one line, AS/LN/NY session names, and zones 120 days back. |
@@ -34,6 +35,30 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - Zone settings and zone presets with more than 60 days back can't be read by 1.68 or older.
 - 1.70 and 1.71 save their settings exactly as 1.69 does, so 1.69 opens everything they save. Older versions ignore the shared settings file.
 - Zone, price point and risk settings, and zone and price point presets, saved by 1.71.01 can't be read by 1.71 or older (details under 1.71.01). Its drawings file is the same as before.
+- Price point settings and presets saved by 1.71.02 can't be read by 1.71.01 or older. Its zone settings and presets can, unless a zone uses Look back (details under 1.71.02).
+
+## 1.71.02
+
+The toolbar shows 1.71.02; the indicator's properties in MetaTrader show 1.71, as for 1.71.01.
+
+**Price points: taken lines kept until the look back drops them, or cast forward.** Parameters, **Taken lines run to**, has two new choices:
+- **Look back:** a taken line or zone stays on the chart, to the right edge, drawn as taken (faint, or as Taken levels is set), until its day leaves the look back. The look back drops a day at the end of a trading day (17:00 New York): with 2 days back, Tuesday's levels go at Wednesday 17:00. Weekly and monthly levels go when their week or month leaves Weeks or Months back.
+- **Cast forward:** a taken line or zone runs on to the end of the trading day a number of trading days after the one it was taken in: 1 to 60 (5 to start with), set with - and + on the row below. Weekends don't count, as in Zones. Taken on Tuesday with 2 days: to Thursday 17:00 New York.
+- A row's own **Ends** (the table's Ends column) offers both too: **Cast** (the days set in Parameters) and **Look back**.
+- The hover info of a taken line says where it runs to, for example "Runs: Cast forward 2 trading days (to Thu 17:00 New York)" or "Runs: Until its day leaves the look back".
+- Taken levels set to Hide stay hidden.
+
+**Zones: lines kept until the look back drops them.** A zone's ... options offer **Look back** for its high, low and 50% lines, and for its opening price line. The lines run to the right edge until the zone's day leaves Days back, at the end of a trading day (17:00 New York).
+- Once price has taken the high, the low or the 50% line, its part past the zone is drawn faint, as taken price points are (at full strength while selected). Its hover info says when it was taken.
+- The options popup is wider, for the sixth choice.
+
+**Zones: takes looked for over a zone's whole life.** Up to 1.71.01, where price took a zone's lines was looked for in the week after the zone only: a line set to Until taken that price took later kept running. Now it ends at its take however long after.
+- The first week and the last day are read minute by minute; the time in between by the hour, refined to the minute for an hour that took a line (to five minutes where the terminal has no minute candles that far back, to the hour where it has neither).
+- A take in the minute still forming is no longer missed.
+
+**Files:**
+- **Price point settings and presets** are schema 5, which adds the cast forward days. 1.71.02 reads the older files (with 5 days); 1.71.01 and older can't read these: they fall back to their backup or their defaults.
+- **Zone settings and presets** are still schema 3. 1.71.01 reads them, unless a zone uses Look back: then it falls back to its backup or its defaults.
 
 ## 1.71.01
 
