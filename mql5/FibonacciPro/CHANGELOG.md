@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.71.02 | `Fibonacci_Pro_19.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. The calibration script is unchanged (1.66). |
+| 1.71.03 | `Fibonacci_Pro_20.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. The calibration script is unchanged (1.66). |
+| 1.71.02 | `Fibonacci_Pro_19.mq5` | Kept unchanged. Commit `f994292`. 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. |
 | 1.71.01 | `Fibonacci_Pro_18.mq5` | Kept unchanged. Commit `acaf71c`. 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. |
 | 1.71 | `Fibonacci_Pro_17.mq5` | Kept unchanged. Commit `2bcdac2`. 1.70 with the Share popup fixed: in 1.70 it closed as soon as it opened. |
 | 1.70 | `Fibonacci_Pro_16.mq5` | Kept unchanged. Commit `1d403ab`. 1.69 with settings shared between terminals (the Share button). Its Share popup closes as soon as it opens: use 1.71. |
@@ -36,6 +37,30 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - 1.70 and 1.71 save their settings exactly as 1.69 does, so 1.69 opens everything they save. Older versions ignore the shared settings file.
 - Zone, price point and risk settings, and zone and price point presets, saved by 1.71.01 can't be read by 1.71 or older (details under 1.71.01). Its drawings file is the same as before.
 - Price point settings and presets saved by 1.71.02 can't be read by 1.71.01 or older. Its zone settings and presets can, unless a zone uses Look back (details under 1.71.02).
+- 1.71.03 saves its settings as 1.71.02 does; 1.71.02 reads them unless a price point row of type Candle draws more than its open.
+
+## 1.71.03
+
+The toolbar shows 1.71.03; the indicator's properties in MetaTrader show 1.71.
+
+**A single time: every part of its candle.** A price point row with the same start and end (type Candle, such as Midnight open) now offers every part in the Parts column: O, H, L, C, CE, 1/4 and 1/8.
+- With only O on, it draws the opening price at that time, exactly as before.
+- With any other part on, it reads the whole candle that starts at that time: its open, high, low and close, the 50% of its range (CE), and its quadrants and octants.
+- How long the candle is: the row's ... options, **Candle**: 1 min, 5 min, 15 min, 30 min, 1 hour or 4 hours. A row made by giving a range the same start and end starts at 1 hour, so 10:00 is the 10:00 hourly candle.
+- Each line starts where it formed: the high at the minute of the high, the close and CE at the candle's close. While the candle is open, its open, high and low show as they are so far; its close, CE, quadrants and octants once it has closed.
+- Taken, from the candle's close on: the high and the low when price trades through them; the open and the close once price has left them and comes back; the CE, quadrants and octants when price reaches them.
+- Named after the row ("Ten high", "Ten low", "Ten close"); the open keeps its own line name. The hover info says which candle: "Candle: 10:00 to 11:00 New York".
+- In a row's options the type **Open** is now called **Candle**.
+- Typing a different end makes the row a range again, with the parts a range can draw (H, L, CE, 1/4, 1/8) kept.
+
+**Origin: scroll the chart to where a line formed.** The buttons of a selected line have a new one, **Origin**:
+- A price point: the candle it formed on (for a session high, the minute of the high).
+- A zone line: where its zone starts.
+- A Fib level: the drawing's first anchor (the earlier of its two).
+
+The chart scrolls that point to its middle and switches auto scroll off, so it stays there; MetaTrader's auto scroll button turns it back on. The status line says the time.
+
+**Files:** the settings formats are unchanged. 1.71.02 reads what 1.71.03 saves, except price point settings with a row of type Candle that draws more than its open: those fall back to the backup or the defaults.
 
 ## 1.71.02
 

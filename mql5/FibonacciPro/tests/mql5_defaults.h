@@ -27,10 +27,15 @@ void CCanvas::TextOut(int,int,const string&,uint,uint){}
 #endif
 double ChartGetDouble(long,ENUM_CHART_PROPERTY_DOUBLE,int){return 0;}
 // The chart's size in pixels, as a test sets it (0: unknown, as before).
-static int g_fake_chart_w=0,g_fake_chart_h=0;
-long ChartGetInteger(long,ENUM_CHART_PROPERTY_INTEGER p,int){return p==CHART_WIDTH_IN_PIXELS?g_fake_chart_w:(p==CHART_HEIGHT_IN_PIXELS?g_fake_chart_h:0);}
-long ChartID(){return 1;}bool ChartIndicatorDelete(long,int,const string&){return true;}bool ChartNavigate(long,ENUM_CHART_POSITION,int){return true;}
-void ChartRedraw(long){}bool ChartSetInteger(long,ENUM_CHART_PROPERTY_INTEGER,long){return true;}
+static int g_fake_chart_w=0,g_fake_chart_h=0,g_fake_visible_bars=0;
+long ChartGetInteger(long,ENUM_CHART_PROPERTY_INTEGER p,int)
+  {return p==CHART_WIDTH_IN_PIXELS?g_fake_chart_w:(p==CHART_HEIGHT_IN_PIXELS?g_fake_chart_h:(p==CHART_VISIBLE_BARS?g_fake_visible_bars:0));}
+long ChartID(){return 1;}bool ChartIndicatorDelete(long,int,const string&){return true;}
+void ChartRedraw(long){}
+#ifndef TEST_OWN_NAV
+bool ChartNavigate(long,ENUM_CHART_POSITION,int){return true;}
+bool ChartSetInteger(long,ENUM_CHART_PROPERTY_INTEGER,long){return true;}
+#endif
 #ifndef TEST_OWN_XY
 bool ChartTimePriceToXY(long,int,datetime,double,int& x,int& y){x=0;y=0;return false;}
 #endif

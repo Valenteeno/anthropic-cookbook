@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_19.mq5 (1.71.02), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_20.mq5 (1.71.03), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -10,6 +10,7 @@
 #define TEST_OWN_MARKET
 #define TEST_OWN_BARS
 #define TEST_OWN_TEXTOUT
+#define TEST_OWN_NAV
 #define TEST_OWN_FONT
 #include "fp5.cpp"
 #include <cstdio>
@@ -26,6 +27,10 @@ string _Symbol="EURUSD";int _Digits=5;double _Point=0.00001;int _Period=PERIOD_H
 struct RecRect{int x0,y0,x1,y1;uint c;bool fill;};static std::vector<RecRect> g_rects;static bool g_rec=false;
 void CCanvas::FillRectangle(int x1,int y1,int x2,int y2,uint c)
   {if(g_rec && (this==&g_line_canvas || this==&g_fill_canvas))g_rects.push_back({x1,y1,x2,y2,c,this==&g_fill_canvas});}
+// Chart navigation, as a test sees it: the last scroll asked for, and the auto scroll switch.
+static int g_nav_calls=0,g_nav_pos=-1,g_nav_shift=0;static bool g_autoscroll=true;
+bool ChartNavigate(long,ENUM_CHART_POSITION p,int shift){g_nav_calls++;g_nav_pos=(int)p;g_nav_shift=shift;return true;}
+bool ChartSetInteger(long,ENUM_CHART_PROPERTY_INTEGER p,long v){if(p==CHART_AUTOSCROLL)g_autoscroll=v!=0;return true;}
 // Texts written on the line canvas, recorded with the fills.
 struct RecText{int x,y;string t;};static std::vector<RecText> g_texts_out;
 void CCanvas::TextOut(int x,int y,const string& t,uint,uint){if(g_rec && this==&g_line_canvas)g_texts_out.push_back({x,y,t});}
@@ -1465,7 +1470,8 @@ int main()
     {FPPoint keep=g_pedit.rows[5];g_edit_error=false;
      ObjectSetString(0,UIS("N.End6"),OBJPROP_TEXT,"07:45");PEndEdit(UIS("N.End6"));
      CHECK(g_pedit.rows[5].kind==FPPK_OPEN && g_pedit.rows[5].start==465 && g_pedit.rows[5].parts==FPPP_O && !g_edit_error);
-     CHECK(g_status=="Start and end the same: this row now draws the opening price at 07:45 New York.");
+     CHECK(g_status=="Start and end the same: this row now draws the opening price at 07:45 New York. H, L, C and the rest: that candle (its ... options set how long).");
+     CHECK(g_pedit.rows[5].len==60);                                                                               // an hour-long candle to start with
      // Shown with the same start and end. A new start (not yet confirmed) moves both; a different end
      // makes it a range again, with the parts it had.
      g_ui_dirty=true;BuildUI();CHECK(RegType(UIS("N.End6"))==OBJ_EDIT && ObjectGetString(0,UIS("N.End6"),OBJPROP_TEXT)=="07:45");
@@ -1637,10 +1643,10 @@ int main()
 
     // ---- quadrants and octants: one switch each, for every kind with a range
     CHECK((FPPAllowed(FPPK_WINDOW)&(FPPP_Q|FPPP_E))==(FPPP_Q|FPPP_E) && (FPPAllowed(FPPK_GAP)&FPPP_Q)!=0 && (FPPAllowed(FPPK_FVG)&FPPP_E)!=0
-          && (FPPAllowed(FPPK_OB)&FPPP_Q)!=0 && (FPPAllowed(FPPK_PERIOD)&(FPPP_Q|FPPP_E))==(FPPP_Q|FPPP_E) && (FPPAllowed(FPPK_OPEN)&(FPPP_Q|FPPP_E))==0);
+          && (FPPAllowed(FPPK_OB)&FPPP_Q)!=0 && (FPPAllowed(FPPK_PERIOD)&(FPPP_Q|FPPP_E))==(FPPP_Q|FPPP_E) && FPPAllowed(FPPK_OPEN)==FPPAllowed(FPPK_PERIOD));
     CHECK(FPPBitOf(6)==FPPP_Q && FPPBitOf(7)==FPPP_Q && FPPBitOf(8)==FPPP_E && FPPBitOf(11)==FPPP_E && FPPBitOf(2)==FPPP_CE && FPPBitOf(5)==FPPP_C);
     CHECK(FPPPartName(pc.rows[lon],6)=="LN 25%" && FPPPartName(pc.rows[lon],7)=="LN 75%" && FPPPartName(pc.rows[lon],8)=="LN 12.5%" && FPPPartName(pc.rows[lon],11)=="LN 87.5%");
-    CHECK((FPPTakeable(FPPK_WINDOW)&(1<<3))==0 && (FPPTakeable(FPPK_WINDOW)&(1<<11))!=0 && FPPTakeable(FPPK_OPEN)==(1<<4));
+    CHECK((FPPTakeable(FPPK_WINDOW)&(1<<3))==0 && (FPPTakeable(FPPK_WINDOW)&(1<<11))!=0 && FPPTakeable(FPPK_OPEN)==FPPTakeable(FPPK_PERIOD));
     g_pcfg=pc;g_pcfg.days_back=3;g_pcfg.rows[lon].parts|=FPPP_Q|FPPP_E;g_pcfg.rows[nys].parts|=FPPP_Q;g_pcfg.rows[fvg].enabled=true;g_pcfg.rows[fvg].parts|=FPPP_E;
     g_pact=g_pcfg;g_pocc_dirty=true;
     for(int f=0;f<40;f++){g_dirty=true;Render();}
@@ -1731,7 +1737,7 @@ int main()
      c.taken_end=5;CHECK(!FPPWriteFile("bad.points",c));c.taken_end=0;
      c.rows[2].bold=3;CHECK(!FPPWriteFile("bad.points",c));c.rows[2].bold=0;
      c.rows[2].ends=7;CHECK(!FPPWriteFile("bad.points",c));c.rows[2].ends=0;
-     c.rows[FindRow(c,"Midnight open")].parts|=FPPP_Q;CHECK(!FPPWriteFile("bad.points",c));}                       // an open has no range to split
+     c.rows[FindRow(c,"Midnight open")].parts|=FPPP_BOX;CHECK(!FPPWriteFile("bad.points",c));}                     // a candle row draws no box
     {FPPointConfig old=pc;old.rows[lon].ends=2;old.days_back=45;WritePointsV1("v1.points",old,1024);
      FPPointConfig r;CHECK(FPPReadFile("v1.points",r) && r.count==30 && r.days_back==45 && r.rows[lon].ends==2 && r.rows[1].enabled && r.rows[2].name=="NWOG");
      CHECK(r.taken_end==0 && !r.label_bold && r.rows[lon].bold==0);}                                                 // the new settings at their defaults
@@ -2893,6 +2899,171 @@ int main()
        }
     }
     g_zact.enabled=false;g_zcfg.enabled=false;
+   }
+
+   // ==== 1.71.03: price points -- a single time: every part of its candle
+   {
+    g_zact.enabled=false;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+    g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
+    g_width=1000;g_height=600;g_tf=4;g_cull_ok=false;g_view_scale=0;g_view_max=1.2;g_m1_from=0;g_m5_from=0;g_first_bar=0;g_chart.clear();
+    g_psel_uid=0;g_pflag_n=0;g_pflag_store="mem1713.pts";g_disk.erase("mem1713.pts");g_pocc_n=0;PPClearSel();
+    long dtue=FPDaysFromCivil(2026,11,17);
+    FPPointConfig pc;FPPDefaults(pc);
+    int mo=FindRow(pc,"Midnight open");
+    CHECK(pc.rows[mo].kind==FPPK_OPEN && pc.rows[mo].len==60 && pc.rows[mo].parts==FPPP_O);
+    for(int r=0;r<pc.count;r++)pc.rows[r].enabled=false;
+    pc.rows[mo].enabled=true;pc.rows[mo].name="Ten";pc.rows[mo].hname="";pc.rows[mo].start=600;pc.rows[mo].end=600;
+    // Tuesday's 10:00 hour: open 1.1010, high 1.1030 at 10:20, low 1.0980 at 10:40, close 1.1005.
+    auto Bars=[&](datetime to){PPMakeBars(to);
+       PPSetBar(2026,11,17,10,0,1.1010,1.1011,1.1009,1.1010);PPSetBar(2026,11,17,10,20,1.1010,1.1030,1.1009,1.1010);
+       PPSetBar(2026,11,17,10,40,1.1000,1.1001,1.0980,1.1000);PPSetBar(2026,11,17,10,59,1.1005,1.1006,1.1004,1.1005);
+       PPSetBar(2026,11,17,11,0,1.1005,1.1006,1.1004,1.1005);                       // at its close as it shuts: not yet a take
+       PPSetBar(2026,11,17,11,30,1.1032,1.1035,1.1031,1.1033);};                    // a gap above its high: through it
+    auto Build=[&](){g_pact=g_pcfg;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}PPScanAll(g_test_now);};
+    auto Line=[&](int occ,int part)->int{for(int k=0;k<g_ppline_n;k++)if(g_ppline[k].occ==occ && g_ppline[k].part==part)return k;return -1;};
+    g_test_now=SV(2026,11,17,14,0);Bars(g_test_now);g_xy_t0=SV(2026,11,17,0,0);
+    // ---- its open alone (only O on): the opening price as before, taken from the open on
+    g_pcfg=pc;g_pcfg.days_back=2;Build();
+    int o=OccOf(mo,dtue);
+    CHECK(o>=0 && !FPPCandle(g_pact.rows[mo]) && g_pocc[o].ts==g_pocc[o].te && std::fabs(g_pocc[o].op-1.1010)<1e-9 && FPPTakeableOf(g_pocc[o],FPPK_OPEN)==(1<<4));
+    CHECK(g_pocc[o].tk[4]==SV(2026,11,17,10,20));                                                                   // left at 10:01, back at 10:20
+    // ---- with H, L, C, CE and quadrants on: the candle from 10:00, an hour long
+    g_pcfg.rows[mo].parts=FPPP_O|FPPP_H|FPPP_L|FPPP_C|FPPP_CE|FPPP_Q;Build();
+    o=OccOf(mo,dtue);
+    CHECK(o>=0 && FPPCandle(g_pact.rows[mo]) && g_pocc[o].te==g_pocc[o].ts+3600 && g_pocc[o].state==1 && !g_pocc[o].live);
+    CHECK(std::fabs(g_pocc[o].op-1.1010)<1e-9 && std::fabs(g_pocc[o].hi-1.1030)<1e-9 && std::fabs(g_pocc[o].lo-1.0980)<1e-9 && std::fabs(g_pocc[o].cl-1.1005)<1e-9);
+    CHECK(FPPAnchor(g_pocc[o],FPPK_OPEN,0)==SV(2026,11,17,10,20) && FPPAnchor(g_pocc[o],FPPK_OPEN,1)==SV(2026,11,17,10,40)
+          && FPPAnchor(g_pocc[o],FPPK_OPEN,4)==SV(2026,11,17,10,0) && FPPAnchor(g_pocc[o],FPPK_OPEN,5)==SV(2026,11,17,11,0));
+    CHECK(FPPTakeableOf(g_pocc[o],FPPK_OPEN)==FPPTakeable(FPPK_PERIOD));
+    // Taken from its close on: the high by a candle trading above it (11:30, all of it above); the open and the
+    // close once price has left them and comes back (12:30); the CE when price is at it (11:00); not the low.
+    CHECK(g_pocc[o].tk[0]==SV(2026,11,17,11,30) && g_pocc[o].tk[1]==0 && g_pocc[o].tk[4]==SV(2026,11,17,12,30) && g_pocc[o].tk[5]==SV(2026,11,17,12,30));
+    CHECK(g_pocc[o].tk[2]==SV(2026,11,17,11,0) && g_pocc[o].tk[6]==0 && g_pocc[o].tk[7]==SV(2026,11,17,12,30));      // 25% (1.09925) not reached
+    // Drawn from where each formed; no box, no octants here.
+    {g_dirty=true;Render();
+     int xh=0,xo=0,xc=0,y=0;XY(SV(2026,11,17,10,20),1.103,xh,y);XY(SV(2026,11,17,10,0),1.101,xo,y);XY(SV(2026,11,17,11,0),1.1005,xc,y);
+     int h=Line(o,0),op=Line(o,4),c=Line(o,5);
+     CHECK(h>=0 && Line(o,1)>=0 && op>=0 && c>=0 && Line(o,2)>=0 && Line(o,6)>=0 && Line(o,7)>=0 && Line(o,8)<0);
+     CHECK(h>=0 && op>=0 && c>=0 && g_ppline[h].x0==xh && g_ppline[op].x0==xo && g_ppline[c].x0==xc);}
+    // Named: the open by its line name (else the row's name), the rest by the row's name.
+    CHECK(FPPPartName(g_pact.rows[mo],0)=="Ten high" && FPPPartName(g_pact.rows[mo],1)=="Ten low" && FPPPartName(g_pact.rows[mo],5)=="Ten close" && FPPPartName(g_pact.rows[mo],4)=="Ten");
+    g_pact.rows[mo].hname="10 O";CHECK(FPPPartName(g_pact.rows[mo],4)=="10 O" && FPPPartName(g_pact.rows[mo],0)=="Ten high");g_pact.rows[mo].hname="";
+    {MQLArr<string> ln;color c=clrNONE;PPTip(o,0,ln,c);std::vector<string> v(ln.v.begin(),ln.v.end());
+     CHECK(!v.empty() && v[0]=="Ten high" && PPHasLine(v,"Candle\t10:00 to 11:00 New York"));}
+    // ---- while the candle forms: its open, high and low so far; its close, CE and quadrants once it has closed
+    g_test_now=SV(2026,11,17,10,30);Bars(g_test_now);g_pocc_n=0;Build();o=OccOf(mo,dtue);                     // (the clock set back: read afresh)
+    CHECK(o>=0 && g_pocc[o].live && std::fabs(g_pocc[o].hi-1.1030)<1e-9);
+    {g_dirty=true;Render();CHECK(Line(o,0)>=0 && Line(o,4)>=0 && Line(o,5)<0 && Line(o,2)<0 && Line(o,6)<0);
+     MQLArr<string> ln;color c=clrNONE;PPTip(o,0,ln,c);std::vector<string> v(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v,"Status\tForming (candle still open)"));}
+    // ---- the window: every part of a single time; its candle's length in its options
+    g_test_now=SV(2026,11,17,14,0);Bars(g_test_now);
+    g_pcfg=pc;g_pstore="mem1713p.points";g_disk.erase("mem1713p.points");OpenPoints();g_ptab=3;g_pfilter=-1;
+    string ks=PPKey(mo);
+    for(int pg=0;pg<8;pg++){g_ppage=pg;g_ui_dirty=true;BuildUI();if(RegFind(UIS("N.More"+ks))>=0)break;}
+    CHECK(RegFind(UIS("N.P16_"+ks))>=0 && RegFind(UIS("N.P1_"+ks))>=0 && RegFind(UIS("N.P2_"+ks))>=0 && RegFind(UIS("N.P32_"+ks))>=0);
+    CHECK(RegFind(UIS("N.P4_"+ks))>=0 && RegFind(UIS("N.P64_"+ks))>=0 && RegFind(UIS("N.P128_"+ks))>=0 && RegFind(UIS("N.P8_"+ks))<0);
+    g_pocc_dirty=false;PointsClick("P1_"+ks);CHECK((g_pedit.rows[mo].parts&FPPP_H)!=0 && g_pocc_dirty);              // now a candle: read again
+    g_ui_dirty=true;BuildUI();PointsClick("More"+ks);
+    CHECK(g_popup==16 && RegFind(Obj("Q.Cdl60"))>=0 && RegFind(Obj("Q.Cdl240"))>=0 && g_texts[Obj("Q.K1")]=="Candle");
+    CHECK(g_popup_h==U(PointMoreHeight(g_pedit.rows[mo])) && RegFind(Obj("Q.Done"))>=0);
+    {int d=RegFind(Obj("Q.Done")),hl=RegFind(Obj("Q.HidL"));CHECK(d>=0 && hl>=0 && g_reg[hl].y+U(22)<=g_reg[d].y);}  // its last row above Done
+    g_pocc_dirty=false;PPPopupClick(Obj("Q.Cdl15"));CHECK(g_pedit.rows[mo].len==15 && g_pact.rows[mo].len==15 && g_pocc_dirty);ClosePopup();
+    {g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}int q=OccOf(mo,dtue);
+     CHECK(q>=0 && g_pocc[q].te==g_pocc[q].ts+900 && std::fabs(g_pocc[q].hi-1.1011)<1e-9);}                         // 10:00 to 10:15
+    // A candle given a different end: a range again, keeping the parts a range has.
+    {g_pedit.rows[mo].parts=FPPP_O|FPPP_H|FPPP_L|FPPP_C|FPPP_Q;g_pp_kept_uid=0;PPMakeRange(mo,660);
+     CHECK(g_pedit.rows[mo].kind==FPPK_WINDOW && g_pedit.rows[mo].end==660 && g_pedit.rows[mo].parts==(FPPP_H|FPPP_L|FPPP_Q));
+     g_pedit.rows[mo]=pc.rows[mo];}
+    // A range made a candle in its options: an hour long, its open.
+    {int lon=FindRow(g_pedit,"London");g_pedit.rows[lon].len=30;
+     g_ui_dirty=true;BuildUI();PointMorePopup(lon);PPPopupClick(Obj("Q.K1"));
+     CHECK(g_pedit.rows[lon].kind==FPPK_OPEN && g_pedit.rows[lon].parts==FPPP_O && g_pedit.rows[lon].len==60);ClosePopup();}
+    ClosePoints();
+    // ---- the file keeps a candle's parts and length; a box is refused
+    {FPPointConfig c=pc;c.rows[mo].parts=FPPP_O|FPPP_H|FPPP_L|FPPP_C|FPPP_Q|FPPP_E|FPPP_CE;c.rows[mo].len=15;
+     CHECK(FPPWriteFile("c13.points",c));FPPointConfig r;CHECK(FPPReadFile("c13.points",r) && r.rows[mo].parts==c.rows[mo].parts && r.rows[mo].len==15);
+     c.rows[mo].parts|=FPPP_BOX;CHECK(!FPPWriteFile("bad.points",c));}
+    g_pcfg=pc;g_pact=pc;g_pocc_n=0;
+   }
+
+   // ==== 1.71.03: the Origin button -- scrolls the chart to where a line formed
+   {
+    g_zact.enabled=false;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+    g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
+    g_width=1000;g_height=600;g_tf=4;g_cull_ok=false;g_view_scale=0;g_view_max=1.2;g_m1_from=0;g_m5_from=0;g_first_bar=0;
+    g_psel_uid=0;g_pflag_n=0;g_pflag_store="mem1713o.pts";g_disk.erase("mem1713o.pts");g_pocc_n=0;PPClearSel();
+    g_zlflag_store="mem1713o.zln";g_disk.erase(g_zlflag_store);g_zlflag_n=0;g_flflag_store="mem1713o.lvl";g_disk.erase(g_flflag_store);g_flflag_n=0;
+    // The chart: M5 candles from Monday 00:00 to Tuesday 14:00 New York, newest first.
+    g_chart.clear();
+    for(long t=SV(2026,11,17,14,0);t>=SV(2026,11,16,0,0);t-=300){MqlRates r{};r.time=t;r.open=1.1;r.high=1.1001;r.low=1.0999;r.close=1.1;g_chart.push_back(r);}
+    g_fake_visible_bars=40;
+    auto Expect=[&](datetime t){int sh=iBarShift(_Symbol,PERIOD_CURRENT,t,false);return -(int)MathMax(0,sh-g_fake_visible_bars/2);};
+    long dtue=FPDaysFromCivil(2026,11,17),t16=dtue-1;
+    // ---- a price point: Tuesday's London high (05:12)
+    {FPPointConfig pc;FPPDefaults(pc);int lon=FindRow(pc,"London");
+     for(int r=0;r<pc.count;r++)pc.rows[r].enabled=r==lon;
+     g_test_now=SV(2026,11,17,14,0);PPMakeBars(g_test_now);g_xy_t0=SV(2026,11,17,0,0);
+     g_pcfg=pc;g_pcfg.days_back=2;g_pact=g_pcfg;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}
+     int l=OccOf(lon,dtue),k=-1;CHECK(l>=0);
+     for(int q=0;q<g_ppline_n;q++)if(g_ppline[q].occ==l && g_ppline[q].part==0)k=q;
+     CHECK(k>=0);
+     if(k>=0)
+       {
+        int x=(g_ppline[k].x0+g_ppline[k].x1)/2,y=g_ppline[k].y;
+        g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);CHECK(PPSelValid() && g_psel_part==0);
+        g_ui_dirty=true;BuildUI();
+        int go=RegFind(UIS("X.Go")),row=RegFind(UIS("X.Row"));
+        CHECK(go>=0 && row>=0 && g_texts[UIS("X.Go")]=="Origin" && g_reg[go].x>g_reg[row].x && g_pchip_w==260 && RegFind(UIS("X.Reset"))<0);
+        CHECK(go>=0 && HitPointChip(g_reg[go].x+U(5),g_reg[go].y+U(5)));
+        int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
+        datetime a=SV(2026,11,17,5,12);
+        CHECK(g_nav_calls==n0+1 && g_nav_pos==(int)CHART_END && g_nav_shift==Expect(a) && g_nav_shift<0 && !g_autoscroll);
+        CHECK(!PPSelValid() && g_status=="Where it formed: Tue 05:12 New York.");
+        // With an end dragged by hand the Reset end button follows Origin.
+        g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);
+        g_pocc[l].pend[0]=SV(2026,11,17,13,0);g_ui_dirty=true;BuildUI();
+        int rs=RegFind(UIS("X.Reset"));go=RegFind(UIS("X.Go"));
+        CHECK(rs>=0 && go>=0 && g_reg[rs].x>g_reg[go].x && g_pchip_w==324);
+        g_pocc[l].pend[0]=0;PPClearSel();
+       }
+     g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;}
+    // ---- a zone line: Monday's London KZ high; the zone starts at 02:00
+    {FPZoneConfig zc;FPZoneDefaults(zc,false);int lz=FindZone(zc,"London KZ");
+     for(int q=0;q<zc.count;q++)zc.zones[q].enabled=q==lz;
+     zc.zones[lz].box=true;zc.zones[lz].ends=0;zc.zones[lz].open_line=0;
+     g_zcfg=zc;g_zact=zc;g_zact.broker_mode=1;g_zact.days_back=3;ZoneResolveBroker();
+     g_test_now=(datetime)FPNYToServer(NY(2026,11,17,10,15),1,2);
+     MakeBars(FPNYToServer(NY(2026,11,14,0,0),1,2),(long)g_test_now);
+     g_xy_t0=FPNYToServer(NY(2026,11,16,2,0),1,2)-200*60;
+     g_zocc_dirty=true;for(int f=0;f<10;f++){g_dirty=true;Render();}
+     int v=-1;for(int q=0;q<g_zvis_n;q++){int oc=g_zvis[q].occ;if(g_zocc[oc].zone==lz && g_zocc[oc].day==(int)t16)v=q;}
+     CHECK(v>=0);
+     if(v>=0)
+       {
+        int x0=g_zvis[v].x0,yh=g_zvis[v].yh,oc=g_zvis[v].occ;
+        g_fake_ticks+=1000;BeginMouse(x0+50,yh);EndMouse(x0+50,yh);CHECK(ZLSelValid() && g_zsel_part==0);
+        g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0 && g_pchip_w==260);
+        int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
+        CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(g_zocc[oc].ts) && !g_autoscroll && !ZLSelValid());
+        CHECK(g_status=="Where London KZ starts: Mon 02:00 New York.");
+       }
+     g_zact.enabled=false;g_zcfg.enabled=false;g_zocc_n=0;}
+    // ---- a Fib level: the drawing's first anchor, wherever it was drawn from; the drawing stays selected
+    {g_xy_t0=SV(2026,11,17,0,0);g_count=1;MakeFib(g_sets[0],778,"Origin fib",false,PERIOD_M5);
+     g_sets[0].ta=SV(2026,11,17,9,0);g_sets[0].tb=SV(2026,11,17,7,0);g_sets[0].left=g_sets[0].tb;g_sets[0].right=g_sets[0].ta;   // drawn right to left
+     g_dirty=true;Render();CHECK(g_geo[0].valid);
+     int ky=g_geo[0].ly[1],kx=(g_geo[0].xl+g_geo[0].xr)/2;
+     g_fake_ticks+=1000;BeginMouse(kx,ky);EndMouse(kx,ky);CHECK(g_selected==0 && FLSelValid());
+     g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0);
+     int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
+     CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(SV(2026,11,17,7,0)) && !g_autoscroll && !FLSelValid() && g_selected==0);
+     CHECK(g_status=="First anchor of Origin fib: Tue 07:00 New York.");
+     // The list's go-to still centres a drawing (between its anchors) and selects it.
+     g_selected=-1;n0=g_nav_calls;GoTo(0);CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(SV(2026,11,17,8,0)) && g_selected==0);
+     // Before the chart's first candle: nothing moves, and the status says so.
+     n0=g_nav_calls;CHECK(!ScrollTo(SV(2026,11,10,0,0)) && g_nav_calls==n0 && g_status.find("No chart history")==0);
+     g_count=0;g_selected=-1;PPClearSel();}
+    g_chart.clear();g_fake_visible_bars=0;g_autoscroll=true;
    }
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);
