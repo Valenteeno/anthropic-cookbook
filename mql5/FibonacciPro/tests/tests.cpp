@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_20.mq5 (1.71.03), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_21.mq5 (1.72), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -33,7 +33,11 @@ bool ChartNavigate(long,ENUM_CHART_POSITION p,int shift){g_nav_calls++;g_nav_pos
 bool ChartSetInteger(long,ENUM_CHART_PROPERTY_INTEGER p,long v){if(p==CHART_AUTOSCROLL)g_autoscroll=v!=0;return true;}
 // Texts written on the line canvas, recorded with the fills.
 struct RecText{int x,y;string t;};static std::vector<RecText> g_texts_out;
-void CCanvas::TextOut(int x,int y,const string& t,uint,uint){if(g_rec && this==&g_line_canvas)g_texts_out.push_back({x,y,t});}
+// ... and on the Stats window's body (1.72), when asked.
+static std::vector<string> g_body_texts;static bool g_rec_body=false;
+void CCanvas::TextOut(int x,int y,const string& t,uint,uint)
+  {if(g_rec && this==&g_line_canvas)g_texts_out.push_back({x,y,t});if(g_rec_body && this==&g_ls_body)g_body_texts.push_back(t);}
+static bool BodySaid(const string& t){for(auto& x:g_body_texts)if(x.find(t)!=string::npos)return true;return false;}
 // Fonts set on the line canvas: how many were bold.
 static int g_bold_sets=0;
 bool CCanvas::FontSet(const string&,int,uint flags,uint){if(flags==FW_BOLD)g_bold_sets++;return true;}
@@ -61,7 +65,14 @@ static std::vector<MqlRates> g_bars;
 // M1 history can be cut off (g_m1_from), as a terminal's "Max bars in chart" does.
 static datetime g_m1_from=0;
 static datetime g_m5_from=0;   // M5 cut off the same way (with M1 cut too: no minutes at all)
-static long TfSec(ENUM_TIMEFRAMES tf){return tf==PERIOD_H1?3600:(tf==PERIOD_M5?300:60);}
+// Line stats tests (1.72) read every timeframe; older tests read other ones as the M1 bars themselves.
+static bool g_tf_real=false;
+static long TfSec(ENUM_TIMEFRAMES tf)
+  {
+   if(!g_tf_real)return tf==PERIOD_H1?3600:(tf==PERIOD_M5?300:60);
+   switch(tf){case PERIOD_M5:return 300;case PERIOD_M15:return 900;case PERIOD_M30:return 1800;case PERIOD_H1:return 3600;
+              case PERIOD_H4:return 14400;case PERIOD_D1:return 86400;default:return 60;}
+  }
 int CopyRates(const string&,ENUM_TIMEFRAMES tf,datetime from,datetime to,MQLArr<MqlRates>& r)
   {
    r.v.clear();long sec=TfSec(tf);
@@ -192,6 +203,384 @@ static void WritePointsV1(const string& name,FPPointConfig& c,int extra_flags,in
      }
    FileWriteInteger(f,FPP_END,4);FileClose(f);
   }
+
+// ---- line stats (1.72): the approved prototype's sample (M15 candles with M1 underneath, made by
+// the same seeded steps), and its engine's results on it, to compare with the indicator's rules.
+struct LSC{long t;double open,high,low,close;};
+struct LSRng{long long seed;double operator()(){seed=seed*16807%2147483647;return (double)(seed-1)/2147483646;}};
+static std::vector<LSC> LSSample15()
+  {
+   LSRng rnd{7};const double PJ=0.0001;
+   double W[][2]={{0,1.08440},{2,1.08470},{7,1.08410},{12,1.08380},{17,1.08486},{19,1.08466},{24,1.08330},{28,1.08362},{33,1.08300},{41,1.08440},{45,1.08486},{47,1.08462},{53,1.08380},{58,1.08470},{59,1.08524},{60,1.08476},{62,1.08452},{63,1.08470},{64,1.08486},{65,1.08562},{66,1.08600},{67,1.08630},{78,1.08700},{84,1.08640},{89,1.08540},{90,1.08524},{92,1.08540},{98,1.08742},{102,1.08640},{105,1.08560},{106,1.08528},{108,1.08545},{112,1.08610},{116,1.08540},{117,1.08514},{118,1.08494},{119,1.08472},{120,1.08532},{123,1.08560},{130,1.08690},{136,1.08610},{138,1.08532},{140,1.08600},{143,1.08650}};
+   int nw=sizeof(W)/sizeof(W[0]),n=144;
+   std::vector<double> closes;
+   for(int i=0;i<n;i++)
+     {
+      int k=0;while(k<nw-2 && W[k+1][0]<i)k++;
+      double a=W[k][0],pa=W[k][1],b=W[k+1][0],pb=W[k+1][1],t=b==a?0:std::min(1.0,(i-a)/(b-a));
+      closes.push_back(pa+(pb-pa)*t+(rnd()-0.5)*0.8*PJ);
+     }
+   std::vector<long> times;long m=15*60;while((int)times.size()<n){if(!(m%1440>=1020 && m%1440<1080))times.push_back(m);m+=15;}
+   std::vector<LSC> cs;double prev=1.08430;
+   for(int i=0;i<n;i++){double o=prev,c=closes[i];double hi=std::max(o,c)+rnd()*1.1*PJ;double lo=std::min(o,c)-rnd()*1.1*PJ;cs.push_back({times[i],o,hi,lo,c});prev=c;}
+   const double X=NAN;
+   auto set=[&](int i,double o,double h,double l,double c){if(!std::isnan(o))cs[i].open=o;if(!std::isnan(h))cs[i].high=h;if(!std::isnan(l))cs[i].low=l;if(!std::isnan(c)){cs[i].close=c;if(i+1<n)cs[i+1].open=c;}};
+   set(2,X,1.08500,X,1.08470);
+   for(int i=3;i<8;i++)cs[i].high=std::min(cs[i].high,1.08470);
+   for(int i=8;i<17;i++)cs[i].high=std::min(cs[i].high,1.08484);
+   set(17,X,1.08504,X,1.08486);set(18,X,1.08489,X,1.08474);set(45,X,1.08493,X,1.08486);set(46,X,1.08542,1.08462,1.08468);
+   set(58,X,1.08484,X,1.08478);set(59,X,1.08531,1.08474,1.08524);set(60,X,1.08529,1.08468,1.08474);
+   set(61,X,1.08478,X,1.08458);set(62,X,X,1.08446,1.08452);set(63,X,1.08476,X,1.08470);set(64,X,1.08494,1.08466,1.08486);
+   set(65,X,1.08571,1.08482,1.08562);set(66,X,1.08612,1.08548,1.08600);set(67,X,1.08640,1.08590,1.08630);
+   set(89,X,X,1.08528,1.08536);set(90,X,X,1.08494,1.08524);set(91,X,X,1.08518,X);set(105,X,X,1.08548,1.08556);set(106,X,X,1.08468,1.08528);
+   set(107,X,X,1.08522,X);set(116,X,X,1.08524,1.08530);set(117,X,X,1.08506,1.08514);set(118,X,1.08516,1.08488,1.08494);
+   set(119,X,1.08498,1.08462,1.08472);set(120,X,1.08540,1.08466,1.08532);set(121,X,X,1.08526,X);
+   set(137,X,X,1.08548,X);set(138,X,X,1.08524,1.08540);set(139,X,X,1.08534,X);
+   for(int i=1;i<n;i++){LSC& b=cs[i];b.high=std::max(b.high,std::max(b.open,b.close));b.low=std::min(b.low,std::min(b.open,b.close));}
+   return cs;
+  }
+static std::vector<LSC> LSToM1(const std::vector<LSC>& cs15)
+  {
+   LSRng rnd{11};std::vector<LSC> m1;
+   for(const LSC& b:cs15)
+     {
+      bool up=b.close>=b.open;bool hiFirst=up?rnd()<0.25:rnd()<0.75;
+      int a=1+(int)std::floor(rnd()*12);int c=a+1+(int)std::floor(rnd()*(13-a));
+      double e1=hiFirst?b.high:b.low,e2=hiFirst?b.low:b.high,span=b.high-b.low;
+      double px[4]={0,a+0.5,c+0.5,15},py[4]={b.open,e1,e2,b.close};
+      auto at=[&](double x){for(int k=0;k<3;k++){if(x<=px[k+1])return py[k]+(py[k+1]-py[k])*(x-px[k])/(px[k+1]-px[k]);}return b.close;};
+      double prev=b.open;
+      for(int k=0;k<15;k++)
+        {
+         double cl=k==14?b.close:at(k+1)+(rnd()-0.5)*0.25*span;
+         cl=std::min(b.high,std::max(b.low,cl));
+         double h=std::min(b.high,std::max(prev,cl)+rnd()*0.1*span);double l=std::max(b.low,std::min(prev,cl)-rnd()*0.1*span);
+         if(k==(hiFirst?a:c))h=b.high;
+         if(k==(hiFirst?c:a))l=b.low;
+         m1.push_back({b.t+k,prev,h,l,cl});prev=cl;
+        }
+     }
+   return m1;
+  }
+static long LS_MON=0;   // Monday 16 Nov 2026 00:00 New York: the sample's minute 0
+static long LSSrv(long jsmin){return FPNYToServer(LS_MON+jsmin*60,1,2);}
+static long LSJs(datetime t){return (FPServerToNY((long)t,1,2)-LS_MON)/60;}
+// The sample's minutes as the chart's M1 bars (broker on New York + 7 h).
+static void LSSampleBars()
+  {
+   LS_MON=NY(2026,11,16,0,0);
+   std::vector<LSC> m1=LSToM1(LSSample15());
+   g_bars.clear();
+   for(const LSC& b:m1){MqlRates r{};r.time=LSSrv(b.t);r.open=b.open;r.high=b.high;r.low=b.low;r.close=b.close;g_bars.push_back(r);}
+  }
+static std::string LSF2(double v){char b[64];std::snprintf(b,sizeof b,"%.2f",v);return b;}
+static std::string LSF5(double v){char b[64];std::snprintf(b,sizeof b,"%.5f",v);return b;}
+// The prototype's dump format (stats/dump.js) of slots M1, M5, M15, H1, H4 read from the origin minute.
+static std::string LSDump(FPLSConfig& c)
+  {
+   const char* names[]={"M1","M5","M15","H1","H4"};ENUM_TIMEFRAMES tfs[]={PERIOD_M1,PERIOD_M5,PERIOD_M15,PERIOD_H1,PERIOD_H4};
+   static FPLSSlot S[5];
+   const char* outs[]={"open","R","T"};const char* kinds[]={"touch","sweep","reversed"};const char* gaps[]={"FVG","UFVG","VI","SPB","IFVG","BPR","Opening gap"};
+   std::string o;char b[512];
+   long origin=0;for(auto& r:g_bars)if(r.high==1.08500){origin=r.time;break;}
+   for(int k=0;k<5;k++)
+     {
+      FPLSSlot& s=S[k];
+      int n=LSLoad(s,tfs[k],(datetime)(LSSrv(0)-86400),(datetime)(LSSrv(0)+4*86400),(datetime)(LSSrv(0)+4*86400));
+      s.o=LSLocate(s.r,n,(datetime)origin);
+      LSBands(s,c,LSPip());LSAnalyse(s,1.085,1.085,LSPip(),c,true);
+      std::snprintf(b,sizeof b,"== %s n %d o %ld armed %d side0 %d tests %d\n",names[k],n,LSJs(s.r[s.o].time),s.armed,s.side0,s.ntest);o+=b;
+      for(int q=0;q<s.ntest;q++)
+        {
+         FPLSTest& t=s.t[q];
+         std::string dir=t.dir==0?"-":(t.dir>0?"bull":"bear");
+         std::snprintf(b,sizeof b,"#%d %ld..%ld from %d %s %s ses %d bars %d touches %d",q+1,LSJs(s.r[t.start].time),LSJs(s.r[t.end].time),t.from,
+                       outs[t.out],t.out==0?"-":dir.c_str(),t.session,t.bars,t.touches);o+=b;
+         if(t.out==FPLS_HELD)
+           {
+            std::string mss=t.mss_at>=0?std::to_string(LSJs(s.r[t.mss_at].time))+"@"+LSF5(t.mss_level):"-";
+            std::snprintf(b,sizeof b," kind %s depth %s react %s/%d back %d rm %s mss %s",kinds[t.kind],LSF2(t.depth).c_str(),LSF2(t.react).c_str(),t.peak_bars,t.back_bars,LSF2(t.rmult).c_str(),mss.c_str());o+=b;
+            if(t.tt>=0){std::snprintf(b,sizeof b," rev %ld %s %s",LSJs(s.r[t.tt].time),LSF2(t.tt_by).c_str(),LSF2(t.back_by).c_str());o+=b;}
+           }
+         if(t.out==FPLS_BROKE)
+           {
+            std::string fl=t.failed?std::to_string(LSJs(s.r[t.fail_at].time)):"-";
+            std::snprintf(b,sizeof b," disp %d closeBy %s failed %s follow %s/%d next %s",t.disp?1:0,LSF2(t.close_by).c_str(),fl.c_str(),LSF2(t.follow).c_str(),t.follow_bars,t.next<0?"-":outs[t.next]);o+=b;
+           }
+         o+="\n";
+        }
+      for(int q=0;q<s.ngap;q++){std::snprintf(b,sizeof b,"  gap %s %s %ld %ld %s %s\n",gaps[s.g[q].type],s.g[q].dir>0?"bull":"bear",LSJs(s.r[s.g[q].i0].time),LSJs(s.r[s.g[q].i1].time),LSF5(s.g[q].lo).c_str(),LSF5(s.g[q].hi).c_str());o+=b;}
+      for(int q=0;q<s.nnear;q++){std::snprintf(b,sizeof b,"  near %s %ld %s %s\n",s.nm[q].dir>0?"bull":"bear",LSJs(s.r[s.nm[q].i].time),LSF2(s.nm[q].gap).c_str(),LSF2(s.nm[q].react).c_str());o+=b;}
+      for(int q=0;q<s.nrole;q++){std::snprintf(b,sizeof b,"  role %s %ld %ld %d\n",s.role[q].role>0?"support":"resistance",LSJs(s.r[s.role[q].i0].time),LSJs(s.r[s.role[q].i1].time),s.role[q].t1-s.role[q].t0);o+=b;}
+     }
+   auto V=[&](int v){return v==1?"agree":(v==-1?"negate":(v==0?"pending":"na"));};
+   int vl[][2]={{0,2},{2,4},{2,3},{1,3}};
+   for(auto& p:vl){std::string x;FPLSSlot& lo=S[p[0]];for(int q=0;q<lo.ntest;q++){if(lo.t[q].out==0)continue;if(!x.empty())x+=",";x+=V(LSVerdict(lo,q,S[p[1]]));}o+=std::string("verdict ")+names[p[0]]+">"+names[p[1]]+" "+x+"\n";}
+   int il[][2]={{2,0},{3,2}};
+   for(auto& p:il){std::string x;FPLSSlot& hi=S[p[0]];for(int q=0;q<hi.ntest;q++){if(hi.t[q].out==0)continue;if(!x.empty())x+=",";x+=V(LSInside(hi,q,S[p[1]]));}o+=std::string("inside ")+names[p[0]]+"<"+names[p[1]]+" "+x+"\n";}
+   return o;
+  }
+// A slot of hand-made M15 candles {open, high, low, close}, from server time t0.
+static void LSMake(FPLSSlot& s,const std::vector<std::array<double,4>>& ohlc,FPLSConfig& c,long t0=1700000100)
+  {
+   s.r.v.clear();
+   for(size_t i=0;i<ohlc.size();i++){MqlRates r{};r.time=(datetime)(t0+(long)i*900);r.open=ohlc[i][0];r.high=ohlc[i][1];r.low=ohlc[i][2];r.close=ohlc[i][3];s.r.v.push_back(r);}
+   s.tf=PERIOD_M15;s.last=(int)s.r.v.size();s.o=0;
+   LSBands(s,c,LSPip());
+  }
+static bool LSNear(double a,double b,double tol=1e-6){return std::fabs(a-b)<=tol;}
+// The prototype engine's results on its sample (stats/dump.js), pips mode and ATR mode.
+static const char* LS_PROTO_PIPS=R"LS(== M1 n 2160 o 939 armed 44 side0 -1 tests 16
+#1 1227..1242 from -1 R bear ses 0 bars 16 touches 3 kind touch depth 0.40 react 4.00/6 back 399 rm 2.86 mss -
+#2 1641..1656 from -1 T bull ses 1 bars 16 touches 14 disp 1 closeBy 3.77 failed 1661 follow 4.20/2 next T
+#3 1659..1661 from 1 T bear ses 1 bars 3 touches 2 disp 1 closeBy 3.80 failed - follow 3.80/0 next T
+#4 1853..1854 from -1 T bull ses 1 bars 2 touches 2 disp 1 closeBy 3.10 failed - follow 3.10/0 next T
+#5 1861..1864 from 1 T bear ses 1 bars 4 touches 3 disp 0 closeBy 2.95 failed 1866 follow 3.20/0 next T
+#6 1866..1866 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 2.11 failed - follow 2.90/1 next T
+#7 1869..1874 from 1 T bear ses 1 bars 6 touches 5 disp 0 closeBy 2.60 failed - follow 3.75/12 next R
+#8 1928..1933 from -1 R bear ses 2 bars 6 touches 4 kind touch depth -0.60 react 3.40/0 back 5 rm 3.40 mss 1933@1.08479
+#9 1938..1946 from -1 T bull ses 2 bars 9 touches 5 disp 1 closeBy 2.82 failed - follow 7.10/1 next R
+#10 2315..2322 from 1 R bull ses 2 bars 8 touches 7 kind touch depth 0.60 react 4.82/1 back 236 rm 3.01 mss 2323@1.08542
+#11 2618..2621 from 1 T bear ses 0 bars 4 touches 4 disp 1 closeBy 3.09 failed 2624 follow 3.20/0 next T
+#12 2623..2624 from -1 T bull ses 0 bars 2 touches 2 disp 1 closeBy 2.80 failed - follow 4.31/4 next R
+#13 2783..2787 from 1 R bull ses 0 bars 5 touches 5 kind touch depth -0.60 react 3.78/1 back 13 rm 3.78 mss 2788@1.08524
+#14 2800..2808 from 1 T bear ses 0 bars 9 touches 9 disp 1 closeBy 2.03 failed - follow 3.80/8 next R
+#15 2817..2819 from -1 R bear ses 0 bars 3 touches 3 kind touch depth -0.20 react 3.40/3 back 13 rm 3.40 mss -
+#16 2832..2833 from -1 T bull ses 0 bars 2 touches 2 disp 1 closeBy 3.62 failed - follow 4.99/8 next -
+  gap FVG bull 1650 1652 1.08499 1.08500
+  gap FVG bull 1852 1854 1.08485 1.08508
+  gap FVG bear 1861 1863 1.08499 1.08500
+  gap FVG bull 1865 1867 1.08485 1.08515
+  gap FVG bull 1945 1947 1.08485 1.08521
+  gap FVG bull 2320 2322 1.08499 1.08511
+  gap FVG bear 2801 2803 1.08495 1.08500
+  gap FVG bull 2831 2833 1.08481 1.08508
+  gap IFVG bear 1659 1659 1.08499 1.08500
+  gap IFVG bear 1863 1863 1.08485 1.08508
+  gap IFVG bull 1866 1866 1.08499 1.08500
+  gap IFVG bear 1873 1873 1.08485 1.08515
+  gap IFVG bear 2621 2621 1.08485 1.08521
+  gap IFVG bear 2619 2619 1.08499 1.08511
+  gap IFVG bull 2832 2832 1.08495 1.08500
+  gap BPR bear 1852 1863 1.08499 1.08500
+  gap BPR bull 1861 1867 1.08499 1.08500
+  gap BPR bull 2801 2833 1.08495 1.08500
+  role resistance 939 1656 2
+  role support 1656 1661 1
+  role resistance 1661 1854 1
+  role support 1854 1864 1
+  role resistance 1864 1866 1
+  role support 1866 1874 1
+  role resistance 1874 1946 2
+  role support 1946 2621 2
+  role resistance 2621 2624 1
+  role support 2624 2808 2
+  role resistance 2808 2833 2
+  role support 2833 3179 0
+== M5 n 432 o 935 armed 9 side0 -1 tests 11
+#1 1225..1240 from -1 R bear ses 0 bars 4 touches 1 kind touch depth 0.40 react 11.89/11 back 80 rm 8.49 mss 1280@1.08435
+#2 1640..1660 from -1 R bear ses 1 bars 5 touches 5 kind sweep depth 4.20 react 8.54/11 back 38 rm 1.64 mss 1695@1.08450
+#3 1850..1850 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 3.10 failed 1860 follow 3.10/0 next T
+#4 1860..1860 from 1 T bear ses 1 bars 1 touches 1 disp 1 closeBy 2.95 failed - follow 5.40/9 next R
+#5 1865..1870 from -1 R bear ses 1 bars 2 touches 2 kind sweep depth 2.90 react 5.40/7 back 11 rm 1.39 mss -
+#6 1925..1945 from -1 T bull ses 2 bars 5 touches 5 disp 1 closeBy 6.20 failed - follow 14.66/12 next R
+#7 2315..2320 from 1 R bull ses 2 bars 2 touches 2 kind touch depth 0.60 react 11.27/11 back 47 rm 7.04 mss 2405@1.08662
+#8 2615..2620 from 1 R bull ses 0 bars 2 touches 2 kind sweep depth 3.20 react 8.81/11 back 32 rm 2.10 mss 2690@1.08593
+#9 2780..2810 from 1 T bear ses 0 bars 7 touches 4 disp 0 closeBy 3.06 failed 2830 follow 3.80/1 next R
+#10 2815..2815 from -1 R bear ses 0 bars 1 touches 1 kind touch depth -0.20 react 3.80/0 back 3 rm 3.80 mss 2815@1.08506
+#11 2830..2830 from -1 T bull ses 0 bars 1 touches 1 disp 1 closeBy 3.20 failed - follow 7.67/11 next -
+  gap FVG bull 1845 1855 1.08488 1.08517
+  gap FVG bull 1940 1950 1.08495 1.08552
+  gap FVG bear 2795 2805 1.08498 1.08512
+  gap FVG bull 2825 2835 1.08477 1.08526
+  gap IFVG bear 1860 1860 1.08488 1.08517
+  gap IFVG bear 2315 2315 1.08495 1.08552
+  gap IFVG bull 2830 2830 1.08498 1.08512
+  gap BPR bull 2795 2835 1.08498 1.08512
+  near bear 1260 1.81 14.87
+  near bull 2335 1.75 14.80
+  near bull 2650 2.32 12.11
+  near bull 3100 1.40 14.60
+  role resistance 935 1850 3
+  role support 1850 1860 1
+  role resistance 1860 1945 2
+  role support 1945 2810 3
+  role resistance 2810 2830 2
+  role support 2830 3175 0
+== M15 n 144 o 930 armed 3 side0 -1 tests 7
+#1 1215..1230 from -1 R bear ses 0 bars 2 touches 1 kind touch depth 0.40 react 17.46/6 back 27 rm 12.47 mss 1305@1.08373
+#2 1635..1650 from -1 R bear ses 1 bars 2 touches 2 kind sweep depth 4.20 react 11.76/8 back 13 rm 2.26 mss -
+#3 1845..1860 from -1 R bear ses 1 bars 2 touches 2 kind reversed depth 3.10 react 5.40/3 back 4 rm 1.32 mss - rev 1845 2.40 2.60
+#4 1920..1935 from -1 T bull ses 2 bars 2 touches 2 disp 1 closeBy 6.20 failed - follow 20.20/12 next R
+#5 2310..2310 from 1 R bull ses 2 bars 1 touches 1 kind touch depth 0.60 react 25.28/8 back 16 rm 15.80 mss 2400@1.08662
+#6 2610..2610 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 12.25/7 back 11 rm 2.92 mss -
+#7 2775..2820 from 1 R bull ses 0 bars 4 touches 4 kind reversed depth 3.80 react 19.61/10 back -1 rm 4.09 mss 2925@1.08622 rev 2805 2.80 3.20
+  gap FVG bull 1920 1950 1.08494 1.08548
+  gap FVG bear 2775 2805 1.08498 1.08506
+  gap FVG bull 2805 2835 1.08498 1.08526
+  gap IFVG bear 2805 2805 1.08494 1.08548
+  gap IFVG bull 2820 2820 1.08498 1.08506
+  gap BPR bull 2775 2835 1.08498 1.08506
+  near bull 3090 1.40 15.47
+  role resistance 930 1935 4
+  role support 1935 3165 3
+== H1 n 36 o 900 armed 1 side0 -1 tests 7
+#1 1200..1200 from -1 R bear ses 0 bars 1 touches 1 kind touch depth 0.40 react 20.28/4 back 7 rm 14.49 mss -
+#2 1620..1620 from -1 R bear ses 1 bars 1 touches 1 kind sweep depth 4.20 react 11.76/2 back 3 rm 2.26 mss -
+#3 1800..1860 from -1 R bear ses 1 bars 2 touches 2 kind reversed depth 3.10 react 5.40/0 back 1 rm 1.32 mss - rev 1800 2.40 3.00
+#4 1920..1920 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 13.00 failed - follow 25.28/8 next R
+#5 2280..2280 from 1 R bull ses 2 bars 1 touches 1 kind touch depth 0.60 react 25.28/2 back 4 rm 15.80 mss 2400@1.08708
+#6 2580..2580 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 12.25/2 back 3 rm 2.92 mss -
+#7 2760..2820 from 1 R bull ses 0 bars 2 touches 2 kind reversed depth 3.80 react 19.61/2 back -1 rm 4.09 mss - rev 2760 2.80 6.32
+  near bull 3060 1.40 15.47
+  role resistance 900 1920 4
+  role support 1920 3120 3
+== H4 n 10 o 780 armed 1 side0 -1 tests 6
+#1 1020..1020 from -1 R bear ses 0 bars 1 touches 1 kind touch depth 0.40 react 20.28/1 back 2 rm 14.49 mss -
+#2 1500..1500 from -1 R bear ses 0 bars 1 touches 1 kind sweep depth 4.20 react 17.70/0 back 1 rm 3.40 mss -
+#3 1740..1740 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 13.00 failed - follow 25.28/2 next R
+#4 2220..2220 from 1 R bull ses 2 bars 1 touches 1 kind touch depth 0.60 react 25.28/0 back 1 rm 15.80 mss 2220@1.08504
+#5 2460..2460 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 22.03/0 back 1 rm 5.24 mss 2460@1.08504
+#6 2700..2700 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.80 react 19.61/1 back -1 rm 4.09 mss -
+  role resistance 780 1740 3
+  role support 1740 2940 3
+verdict M1>M15 agree,negate,negate,negate,negate,negate,negate,negate,agree,agree,negate,negate,agree,negate,negate,negate
+verdict M15>H4 agree,agree,negate,agree,agree,agree,agree
+verdict M15>H1 agree,agree,agree,agree,agree,agree,agree
+verdict M5>H1 agree,agree,negate,negate,agree,agree,agree,agree,negate,negate,negate
+inside M15<M1 agree,negate,negate,agree,agree,negate,agree
+inside H1<M15 agree,agree,agree,agree,agree,agree,agree
+)LS";
+static const char* LS_PROTO_ATR=R"LS(== M1 n 2160 o 939 armed 40 side0 -1 tests 22
+#1 940..940 from -1 R bear ses 2 bars 1 touches 1 kind touch depth -0.05 react 4.68/12 back 228 rm 47.50 mss -
+#2 1228..1229 from -1 R bear ses 0 bars 2 touches 2 kind sweep depth 0.40 react 2.01/12 back 422 rm 4.09 mss 1248@1.08464
+#3 1651..1652 from -1 T bull ses 1 bars 2 touches 2 disp 1 closeBy 1.16 failed - follow 4.20/6 next T
+#4 1659..1659 from 1 T bear ses 1 bars 1 touches 1 disp 1 closeBy 0.34 failed - follow 3.80/2 next R
+#5 1660..1660 from -1 R bear ses 1 bars 1 touches 1 kind sweep depth 0.36 react 3.80/1 back 193 rm 7.92 mss 1660@1.08505
+#6 1853..1853 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 1.25 failed - follow 3.10/1 next R
+#7 1861..1861 from 1 R bull ses 1 bars 1 touches 1 kind touch depth -0.04 react 2.13/0 back 1 rm 17.65 mss 1861@1.08486
+#8 1862..1862 from 1 T bear ses 1 bars 1 touches 1 disp 0 closeBy 0.56 failed 1866 follow 3.20/2 next R
+#9 1863..1863 from -1 R bear ses 1 bars 1 touches 1 kind touch depth -0.10 react 3.20/1 back 3 rm 24.19 mss 1863@1.08517
+#10 1866..1866 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 2.11 failed 1870 follow 2.90/1 next T
+#11 1870..1870 from 1 T bear ses 1 bars 1 touches 1 disp 0 closeBy 0.42 failed - follow 3.36/12 next R
+#12 1871..1872 from -1 R bear ses 1 bars 2 touches 2 kind touch depth 0.09 react 3.43/12 back 74 rm 14.64 mss 1872@1.08517
+#13 1946..1946 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 2.82 failed - follow 7.10/1 next T
+#14 2318..2318 from 1 T bear ses 2 bars 1 touches 1 disp 1 closeBy 0.21 failed 2321 follow 0.60/1 next R
+#15 2319..2319 from -1 R bear ses 2 bars 1 touches 1 kind touch depth 0.01 react 0.60/0 back 2 rm 5.24 mss 2319@1.08501
+#16 2321..2321 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 1.59 failed - follow 4.82/2 next R
+#17 2618..2618 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 0.15 react 2.07/0 back 1 rm 7.29 mss -
+#18 2619..2619 from 1 T bear ses 0 bars 1 touches 1 disp 1 closeBy 1.01 failed 2624 follow 3.20/2 next R
+#19 2621..2621 from -1 R bear ses 0 bars 1 touches 1 kind sweep depth 0.23 react 3.20/0 back 2 rm 8.72 mss 2621@1.08523
+#20 2623..2624 from -1 T bull ses 0 bars 2 touches 2 disp 1 closeBy 2.80 failed - follow 4.31/4 next T
+#21 2801..2802 from 1 T bear ses 0 bars 2 touches 2 disp 1 closeBy 1.06 failed - follow 3.55/11 next T
+#22 2832..2832 from -1 T bull ses 0 bars 1 touches 1 disp 1 closeBy 1.48 failed - follow 4.99/9 next -
+  gap FVG bull 1650 1652 1.08499 1.08500
+  gap FVG bull 1852 1854 1.08485 1.08508
+  gap FVG bear 1861 1863 1.08499 1.08500
+  gap FVG bull 1865 1867 1.08485 1.08515
+  gap FVG bull 1945 1947 1.08485 1.08521
+  gap FVG bull 2320 2322 1.08499 1.08511
+  gap FVG bear 2801 2803 1.08495 1.08500
+  gap FVG bull 2831 2833 1.08481 1.08508
+  gap IFVG bear 1659 1659 1.08499 1.08500
+  gap IFVG bear 1863 1863 1.08485 1.08508
+  gap IFVG bull 1866 1866 1.08499 1.08500
+  gap IFVG bear 1873 1873 1.08485 1.08515
+  gap IFVG bear 2621 2621 1.08485 1.08521
+  gap IFVG bear 2619 2619 1.08499 1.08511
+  gap IFVG bull 2832 2832 1.08495 1.08500
+  gap BPR bear 1852 1863 1.08499 1.08500
+  gap BPR bull 1861 1867 1.08499 1.08500
+  gap BPR bull 2801 2833 1.08495 1.08500
+  role resistance 939 1652 3
+  role support 1652 1659 1
+  role resistance 1659 1853 2
+  role support 1853 1862 2
+  role resistance 1862 1866 2
+  role support 1866 1870 1
+  role resistance 1870 1946 2
+  role support 1946 2318 1
+  role resistance 2318 2321 2
+  role support 2321 2619 2
+  role resistance 2619 2624 2
+  role support 2624 2802 1
+  role resistance 2802 2832 1
+  role support 2832 3179 0
+== M5 n 432 o 935 armed 8 side0 -1 tests 13
+#1 940..940 from -1 R bear ses 2 bars 1 touches 1 kind touch depth -0.05 react 8.55/12 back 45 rm 36.97 mss -
+#2 1225..1225 from -1 R bear ses 0 bars 1 touches 1 kind sweep depth 0.40 react 8.99/11 back 85 rm 15.72 mss 1280@1.08435
+#3 1650..1655 from -1 R bear ses 1 bars 2 touches 2 kind reversed depth 4.20 react 0.46/0 back 1 rm 0.10 mss 1695@1.08450 rev 1650 1.13 0.34
+#4 1660..1660 from -1 R bear ses 1 bars 1 touches 1 kind sweep depth 0.36 react 8.54/11 back 38 rm 15.79 mss 1660@1.08480
+#5 1850..1850 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 3.10 failed 1860 follow 3.10/0 next R
+#6 1860..1865 from 1 R bull ses 1 bars 2 touches 2 kind reversed depth 3.20 react 2.90/0 back 1 rm 0.84 mss 1865@1.08484 rev 1860 2.95 0.75
+#7 1870..1870 from 1 T bear ses 1 bars 1 touches 1 disp 1 closeBy 2.60 failed - follow 5.40/7 next R
+#8 1935..1935 from -1 R bear ses 2 bars 1 touches 1 kind touch depth -0.11 react 1.80/0 back 2 rm 9.17 mss -
+#9 1945..1945 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 6.20 failed - follow 14.66/12 next R
+#10 2315..2320 from 1 R bull ses 2 bars 2 touches 2 kind reversed depth 0.60 react 11.27/11 back 47 rm 14.86 mss 2405@1.08662 rev 2315 0.58 2.40
+#11 2615..2620 from 1 R bull ses 0 bars 2 touches 2 kind reversed depth 3.20 react 8.81/11 back 36 rm 2.54 mss 2690@1.08593 rev 2615 1.01 2.80
+#12 2800..2800 from 1 T bear ses 0 bars 1 touches 1 disp 1 closeBy 0.60 failed 2830 follow 3.80/3 next T
+#13 2830..2830 from -1 T bull ses 0 bars 1 touches 1 disp 1 closeBy 3.20 failed - follow 7.67/11 next -
+  gap FVG bull 1845 1855 1.08488 1.08517
+  gap FVG bull 1940 1950 1.08495 1.08552
+  gap FVG bear 2795 2805 1.08498 1.08512
+  gap FVG bull 2825 2835 1.08477 1.08526
+  gap IFVG bear 1860 1860 1.08488 1.08517
+  gap IFVG bear 2315 2315 1.08495 1.08552
+  gap IFVG bull 2830 2830 1.08498 1.08512
+  gap BPR bull 2795 2835 1.08498 1.08512
+  near bear 1260 2.65 14.87
+  near bull 2335 2.58 14.80
+  near bull 3100 2.24 14.60
+  role resistance 935 1850 5
+  role support 1850 1870 2
+  role resistance 1870 1945 2
+  role support 1945 2800 3
+  role resistance 2800 2830 1
+  role support 2830 3175 0
+== M15 n 144 o 930 armed 3 side0 -1 tests 7
+#1 1215..1215 from -1 R bear ses 0 bars 1 touches 1 kind sweep depth 0.40 react 17.46/7 back 29 rm 25.88 mss 1305@1.08373
+#2 1650..1650 from -1 R bear ses 1 bars 1 touches 1 kind sweep depth 4.20 react 11.76/8 back 13 rm 2.63 mss -
+#3 1845..1860 from -1 R bear ses 1 bars 2 touches 2 kind reversed depth 3.10 react 5.40/3 back 5 rm 1.59 mss - rev 1845 2.40 2.60
+#4 1935..1935 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 6.20 failed - follow 20.20/12 next R
+#5 2310..2310 from 1 R bull ses 2 bars 1 touches 1 kind sweep depth 0.60 react 25.28/8 back 16 rm 29.10 mss 2400@1.08662
+#6 2610..2610 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 12.25/7 back 12 rm 3.44 mss -
+#7 2790..2820 from 1 R bull ses 0 bars 3 touches 3 kind reversed depth 3.80 react 19.61/10 back -1 rm 4.73 mss 2925@1.08622 rev 2805 2.80 3.20
+  gap FVG bull 1920 1950 1.08494 1.08548
+  gap FVG bear 2775 2805 1.08498 1.08506
+  gap FVG bull 2805 2835 1.08498 1.08526
+  gap IFVG bear 2805 2805 1.08494 1.08548
+  gap IFVG bull 2820 2820 1.08498 1.08506
+  gap BPR bull 2775 2835 1.08498 1.08506
+  near bull 3090 2.08 15.47
+  role resistance 930 1935 4
+  role support 1935 3165 3
+== H1 n 36 o 900 armed 1 side0 -1 tests 7
+#1 1200..1200 from -1 R bear ses 0 bars 1 touches 1 kind touch depth 0.40 react 20.28/4 back 7 rm 19.25 mss -
+#2 1620..1620 from -1 R bear ses 1 bars 1 touches 1 kind sweep depth 4.20 react 11.76/2 back 3 rm 2.42 mss -
+#3 1800..1860 from -1 R bear ses 1 bars 2 touches 2 kind reversed depth 3.10 react 5.40/0 back 1 rm 1.43 mss - rev 1800 2.40 3.00
+#4 1920..1920 from -1 T bull ses 2 bars 1 touches 1 disp 1 closeBy 13.00 failed - follow 25.28/8 next R
+#5 2280..2280 from 1 R bull ses 2 bars 1 touches 1 kind touch depth 0.60 react 25.28/2 back 4 rm 19.60 mss 2400@1.08708
+#6 2580..2580 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 12.25/2 back 3 rm 3.07 mss -
+#7 2760..2820 from 1 R bull ses 0 bars 2 touches 2 kind reversed depth 3.80 react 19.61/2 back -1 rm 4.22 mss - rev 2760 2.80 6.32
+  near bull 3060 1.57 15.47
+  role resistance 900 1920 4
+  role support 1920 3120 3
+== H4 n 10 o 780 armed 1 side0 -1 tests 6
+#1 1020..1020 from -1 R bear ses 0 bars 1 touches 1 kind touch depth 0.40 react 20.28/1 back 2 rm 15.05 mss -
+#2 1500..1500 from -1 R bear ses 0 bars 1 touches 1 kind sweep depth 4.20 react 17.70/0 back 1 rm 3.20 mss -
+#3 1740..1740 from -1 T bull ses 1 bars 1 touches 1 disp 1 closeBy 13.00 failed - follow 25.28/2 next R
+#4 2220..2220 from 1 R bull ses 2 bars 1 touches 1 kind touch depth 0.60 react 25.28/0 back 1 rm 11.51 mss 2220@1.08504
+#5 2460..2460 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.20 react 22.03/0 back 1 rm 4.46 mss 2460@1.08504
+#6 2700..2700 from 1 R bull ses 0 bars 1 touches 1 kind sweep depth 3.80 react 19.61/1 back -1 rm 3.48 mss -
+  role resistance 780 1740 3
+  role support 1740 2940 3
+verdict M1>M15 na,agree,negate,negate,agree,negate,negate,negate,agree,negate,negate,agree,agree,negate,negate,negate,agree,negate,negate,negate,negate,negate
+verdict M15>H4 agree,agree,negate,agree,agree,agree,agree
+verdict M15>H1 agree,agree,agree,agree,agree,agree,agree
+verdict M5>H1 na,agree,agree,agree,negate,negate,negate,negate,agree,agree,agree,negate,negate
+inside M15<M1 agree,agree,agree,agree,negate,agree,negate
+inside H1<M15 agree,agree,agree,agree,agree,agree,agree
+)LS";
 
 int main()
   {
@@ -3013,7 +3402,7 @@ int main()
         g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);CHECK(PPSelValid() && g_psel_part==0);
         g_ui_dirty=true;BuildUI();
         int go=RegFind(UIS("X.Go")),row=RegFind(UIS("X.Row"));
-        CHECK(go>=0 && row>=0 && g_texts[UIS("X.Go")]=="Origin" && g_reg[go].x>g_reg[row].x && g_pchip_w==260 && RegFind(UIS("X.Reset"))<0);
+        CHECK(go>=0 && row>=0 && g_texts[UIS("X.Go")]=="Origin" && g_reg[go].x>g_reg[row].x && g_pchip_w==312 && RegFind(UIS("X.Reset"))<0);   // 1.72: Stats follows Origin
         CHECK(go>=0 && HitPointChip(g_reg[go].x+U(5),g_reg[go].y+U(5)));
         int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
         datetime a=SV(2026,11,17,5,12);
@@ -3023,7 +3412,7 @@ int main()
         g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);
         g_pocc[l].pend[0]=SV(2026,11,17,13,0);g_ui_dirty=true;BuildUI();
         int rs=RegFind(UIS("X.Reset"));go=RegFind(UIS("X.Go"));
-        CHECK(rs>=0 && go>=0 && g_reg[rs].x>g_reg[go].x && g_pchip_w==324);
+        CHECK(rs>=0 && go>=0 && g_reg[rs].x>g_reg[go].x && g_pchip_w==378);
         g_pocc[l].pend[0]=0;PPClearSel();
        }
      g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;}
@@ -3042,7 +3431,7 @@ int main()
        {
         int x0=g_zvis[v].x0,yh=g_zvis[v].yh,oc=g_zvis[v].occ;
         g_fake_ticks+=1000;BeginMouse(x0+50,yh);EndMouse(x0+50,yh);CHECK(ZLSelValid() && g_zsel_part==0);
-        g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0 && g_pchip_w==260);
+        g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0 && g_pchip_w==312);
         int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
         CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(g_zocc[oc].ts) && !g_autoscroll && !ZLSelValid());
         CHECK(g_status=="Where London KZ starts: Mon 02:00 New York.");
@@ -3064,6 +3453,339 @@ int main()
      n0=g_nav_calls;CHECK(!ScrollTo(SV(2026,11,10,0,0)) && g_nav_calls==n0 && g_status.find("No chart history")==0);
      g_count=0;g_selected=-1;PPClearSel();}
     g_chart.clear();g_fake_visible_bars=0;g_autoscroll=true;
+   }
+
+   // ==== 1.72: line stats -- how price behaved at a line, in a window of its own
+   {
+    g_tf_real=true;
+    g_zact.enabled=false;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+    g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
+    g_width=1000;g_height=700;g_tf=TFIndex(PERIOD_H1);g_cull_ok=false;g_view_scale=0;g_view_max=1.2;g_m1_from=0;g_m5_from=0;g_first_bar=0;
+    g_psel_uid=0;g_pflag_n=0;g_pocc_n=0;PPClearSel();g_lsstore="mem172.stats";g_disk.erase(g_lsstore);LSDefaults(g_lscfg);
+    // ---- the rules match the approved prototype exactly on its sample: every test, gap, near miss, role and verdict
+    {LSSampleBars();FPLSConfig c;LSDefaults(c);
+     std::string pips=LSDump(c);CHECK(pips==LS_PROTO_PIPS);
+     c.band_mode=1;std::string atr=LSDump(c);CHECK(atr==LS_PROTO_ATR);
+     if(pips!=LS_PROTO_PIPS || atr!=LS_PROTO_ATR)
+       {std::string e=pips==LS_PROTO_PIPS?atr:pips,w=pips==LS_PROTO_PIPS?LS_PROTO_ATR:LS_PROTO_PIPS;size_t i=0;while(i<e.size() && i<w.size() && e[i]==w[i])i++;
+        std::printf("dump differs at %zu: got [%s] want [%s]\n",i,e.substr(i>40?i-40:0,120).c_str(),w.substr(i>40?i-40:0,120).c_str());}}
+    // ---- the rules on hand-made M15 candles, a line at 1.1000 (band 1 pip, decided at 2)
+    FPLSConfig c;LSDefaults(c);const double L=1.1;
+    static FPLSSlot s;
+    // a touch from below, closed back: one bearish rejection, how far price got away, nothing after
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.09995,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.armed==1 && s.side0==-1 && s.ntest==1 && s.t[0].out==FPLS_HELD && s.t[0].dir==-1 && s.t[0].kind==FPLS_TOUCH && s.t[0].start==2 && s.t[0].decide==2);
+     CHECK(LSNear(s.t[0].depth,-0.5) && LSNear(s.t[0].react,25) && s.t[0].peak==3 && s.t[0].peak_bars==1 && s.t[0].back_bars==-1 && s.t[0].next==-1);
+     CHECK(LSNear(s.t[0].risk,1) && LSNear(s.t[0].rmult,25) && s.nrole==1 && s.role[0].role==-1 && s.role[0].brk==-1);}
+    // tests start only once price has left the line it formed at
+    {LSMake(s,{{1.0995,1.1000,1.0994,1.0999},{1.0999,1.1000,1.0997,1.0998},{1.0998,1.0999,1.0980,1.0985},{1.0985,1.0999,1.0984,1.0990}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);CHECK(s.armed==3 && s.side0==-1 && s.ntest==1 && s.t[0].start==3);}
+    // closed through, then straight back on the next candle: one rejection, a reversed trade-through
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0995,1.1030,1.0994,1.1025},{1.1025,1.1028,1.0970,1.0975},{1.0975,1.0980,1.0950,1.0955}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ntest==1 && s.t[0].out==FPLS_HELD && s.t[0].kind==FPLS_REVERSED && s.t[0].dir==-1 && s.t[0].tt==1 && s.t[0].back==2 && s.t[0].decide==2 && s.t[0].end==2);
+     CHECK(LSNear(s.t[0].tt_by,25) && LSNear(s.t[0].back_by,25) && LSNear(s.t[0].depth,30) && s.nrole==1);}
+    // closed through and held: a trade-through that flips the role; the retest from above holds as support
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0995,1.1030,1.0994,1.1025},{1.1025,1.1035,1.1020,1.1030},{1.1030,1.1031,1.0999,1.1010},{1.1010,1.1040,1.1008,1.1035}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ntest==2 && s.t[0].out==FPLS_BROKE && s.t[0].dir==1 && s.t[0].decide==1 && LSNear(s.t[0].close_by,25) && s.t[0].next==FPLS_HELD);
+     CHECK(s.t[1].out==FPLS_HELD && s.t[1].from==1 && s.t[1].dir==1 && s.t[1].start==3);
+     CHECK(s.nrole==2 && s.role[0].role==-1 && s.role[0].brk==0 && s.role[0].i1==1 && s.role[1].role==1 && s.role[1].t0==1 && s.role[1].brk==-1);}
+    // closed through on the last candle: open until the next one closes
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0995,1.1030,1.0994,1.1025}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);CHECK(s.ntest==1 && s.t[0].out==FPLS_OPEN && s.t[0].decide==-1 && s.t[0].end==1);}
+    // through by a gap (no candle at the band) and held: a trade-through by a gap
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.1020,1.1030,1.1015,1.1025},{1.1025,1.1035,1.1020,1.1030}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);CHECK(s.ntest==1 && s.t[0].out==FPLS_BROKE && s.t[0].gap && s.t[0].touches==0);}
+    // the decision distance is a setting of its own: at 2 pips a close 1.5 pips away doesn't decide, at 1 it does
+    {std::vector<std::array<double,4>> k={{1.0990,1.1000,1.0975,1.0980},{1.0980,1.09995,1.0979,1.09985},{1.09985,1.0999,1.0990,1.0995}};
+     LSMake(s,k,c);LSAnalyse(s,L,L,LSPip(),c,true);CHECK(s.ntest==1 && s.t[0].decide==2 && s.t[0].bars==2);
+     FPLSConfig d=c;d.decide_pips=1;LSMake(s,k,d);LSAnalyse(s,L,L,LSPip(),d,true);
+     CHECK(s.ntest==2 && s.t[0].decide==1 && s.t[0].bars==1 && s.t[1].start==2 && s.t[1].decide==2);}   // the next candle reaches the band again: a test of its own
+    // a zone (bottom 1.0990, top 1.1010): touched from below and held; later closed through its top and held there
+    {LSMake(s,{{1.0965,1.0975,1.0960,1.0970},{1.0970,1.0995,1.0968,1.0985},{1.0985,1.1020,1.0984,1.1005},{1.1005,1.1022,1.1004,1.1020},{1.1020,1.1032,1.1018,1.1030}},c);
+     LSAnalyse(s,1.0990,1.1010,LSPip(),c,true);
+     CHECK(s.ntest==2 && s.t[0].out==FPLS_HELD && s.t[0].kind==FPLS_TOUCH && LSNear(s.t[0].depth,5) && LSNear(s.t[0].through,-15));
+     CHECK(s.t[1].out==FPLS_BROKE && s.t[1].start==2 && s.t[1].decide==3 && LSNear(s.t[1].close_by,10));}
+    // back-to-back rejections (a reversed trade-through among them); a trade-through ends the run
+    {static FPLSSlot r;r.t.v.clear();r.ntest=4;r.t.v.resize(4);
+     int out[]={FPLS_HELD,FPLS_HELD,FPLS_BROKE,FPLS_HELD},dir[]={-1,-1,1,1};
+     for(int q=0;q<4;q++){LSClearTest(r.t[q]);r.t[q].out=out[q];r.t[q].dir=dir[q];}
+     r.t[1].tt=5;FPLSRun runs[1];MQLArr<FPLSRun> rv;int n=LSRuns(r,rv);
+     CHECK(n==2 && rv[0].dir==-1 && rv[0].first==0 && rv[0].len==2 && rv[0].next==FPLS_BROKE && rv[1].first==3 && rv[1].len==1 && rv[1].next==-1);
+     CHECK(LSCurrentRun(r,rv,n)==1);
+     r.t[3].out=FPLS_OPEN;n=LSRuns(r,rv);CHECK(n==1 && LSCurrentRun(r,rv,n)==0);(void)runs;}
+    // a structure shift counts only before price closes back through the line: here it closes through first
+    {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0990,1.0970,1.0975},{1.0975,1.0978,1.0960,1.0970},{1.0970,1.0985,1.0965,1.0982},
+               {1.0982,1.09995,1.0980,1.0990},{1.0990,1.1030,1.0988,1.1025},{1.1025,1.1026,1.0950,1.0955}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ntest>=1 && s.t[0].out==FPLS_HELD && s.t[0].decide==4 && s.t[0].mss_at==-1);
+     // without the close back through, the close below the swing low (1.0960) is the shift
+     LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0990,1.0970,1.0975},{1.0975,1.0978,1.0960,1.0970},{1.0970,1.0985,1.0965,1.0982},
+               {1.0982,1.09995,1.0980,1.0990},{1.0990,1.0992,1.0970,1.0975},{1.0975,1.0976,1.0950,1.0955}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ntest==1 && s.t[0].mss_at==6 && s.t[0].mss_swing==2 && LSNear(s.t[0].mss_level,1.0960));}
+    // a gap variety switched off leaves the counts: the sample's M15 gaps without FVGs
+    {LSSampleBars();FPLSConfig g=c;static FPLSSlot m;
+     long origin=0;for(auto& r:g_bars)if(r.high==1.08500){origin=r.time;break;}
+     int n=LSLoad(m,PERIOD_M15,(datetime)(LSSrv(0)-86400),(datetime)(LSSrv(0)+4*86400),(datetime)(LSSrv(0)+4*86400));
+     m.o=LSLocate(m.r,n,(datetime)origin);LSBands(m,g,LSPip());LSAnalyse(m,1.085,1.085,LSPip(),g,true);
+     int all=m.ngap,fvg=0;for(int q=0;q<m.ngap;q++)if(m.g[q].type==0)fvg++;
+     g.gap_mask&=~1;LSAnalyse(m,1.085,1.085,LSPip(),g,true);
+     bool none=true;for(int q=0;q<m.ngap;q++)if(m.g[q].type==0)none=false;
+     CHECK(all==6 && fvg==3 && m.ngap==3 && none);}
+    // gap varieties on hand-made candles: two imbalances either side of one candle (SPB), then an FVG with an imbalance beside it (UFVG)
+    {LSMake(s,{{1.0980,1.0990,1.0975,1.0985},{1.0990,1.0998,1.0988,1.0996},{1.1000,1.1004,1.0995,1.1002},{1.1006,1.1012,1.1003,1.1010}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ngap==3 && s.g[0].type==3 && s.g[0].dir==1 && LSNear(s.g[0].lo,1.0985) && LSNear(s.g[0].hi,1.1000));                 // SPB: candles 0 to 2
+     CHECK(s.g[1].type==1 && s.g[1].i0==0 && s.g[1].i1==3 && LSNear(s.g[1].lo,1.0990) && LSNear(s.g[1].hi,1.1006));                // UFVG: the FVG 0..2 and the imbalance 2..3
+     CHECK(s.g[2].type==0 && s.g[2].i0==1 && LSNear(s.g[2].lo,1.0998) && LSNear(s.g[2].hi,1.1003));                                   // FVG 1..3, no imbalance left
+     // an opening gap over the line (and the FVG it leaves)
+     LSMake(s,{{1.0980,1.0990,1.0975,1.0985},{1.0985,1.0995,1.0984,1.0994},{1.1005,1.1010,1.1003,1.1008}},c);
+     LSAnalyse(s,L,L,LSPip(),c,true);
+     CHECK(s.ngap==2 && s.g[0].type==6 && s.g[0].dir==1 && LSNear(s.g[0].lo,1.0994) && LSNear(s.g[0].hi,1.1005) && s.g[1].type==0);}
+    // a run ends at a trade-through even when price comes back to the side it started on
+    {static FPLSSlot r;r.t.v.clear();r.ntest=4;r.t.v.resize(4);
+     int out[]={FPLS_HELD,FPLS_BROKE,FPLS_BROKE,FPLS_HELD},dir[]={-1,1,-1,-1};
+     for(int q=0;q<4;q++){LSClearTest(r.t[q]);r.t[q].out=out[q];r.t[q].dir=dir[q];}
+     MQLArr<FPLSRun> rv;int n=LSRuns(r,rv);CHECK(n==2 && rv[0].len==1 && rv[0].next==FPLS_BROKE && rv[1].first==3 && rv[1].len==1);}
+    // a pip: ten points on 3- and 5-digit symbols, one point otherwise
+    {int d0=_Digits;double p0=_Point;_Digits=3;_Point=0.001;CHECK(LSNear(LSPip(),0.01));_Digits=2;_Point=0.01;CHECK(LSNear(LSPip(),0.01));_Digits=d0;_Point=p0;CHECK(LSNear(LSPip(),0.0001));}
+    // the candle still forming is not read
+    {LSSampleBars();static FPLSSlot f;
+     int n=LSLoad(f,PERIOD_M15,(datetime)LSSrv(0),(datetime)LSSrv(1440),(datetime)(LSSrv(930)+600));   // 15:40: the 15:30 candle still forms
+     CHECK(n==2 && (long)f.r[n-1].time==LSSrv(915) && f.last==n);
+     n=LSLoad(f,PERIOD_M15,(datetime)LSSrv(0),(datetime)LSSrv(1440),(datetime)(LSSrv(930)+900));CHECK(n==3 && (long)f.r[n-1].time==LSSrv(930));}
+    // timeframes, sessions, steps, the hold chance and the study's rates
+    CHECK(LSTfSeconds(PERIOD_M1)==60 && LSTfSeconds(PERIOD_M15)==900 && LSTfSeconds(PERIOD_M30)==1800 && LSTfSeconds(PERIOD_H1)==3600 && LSTfSeconds(PERIOD_H4)==14400);
+    CHECK(LSTfSeconds(PERIOD_D1)==86400 && LSTfSeconds(PERIOD_W1)==604800 && LSTfSeconds(PERIOD_H12)==43200 && LSTfSeconds(PERIOD_M20)==1200);
+    CHECK(LSSessionOfMinute(1140)==0 && LSSessionOfMinute(210)==1 && LSSessionOfMinute(510)==2 && LSSessionOfMinute(1050)==0 && LSSessionOfMinute(750)==2 && LSSessionOfMinute(150)==0);
+    CHECK(LSNear(LSStepIn(1,1,"1,1.5,2"),1.5) && LSNear(LSStepIn(2,1,"1,1.5,2"),2) && LSNear(LSStepIn(1,-1,"1,1.5,2"),1) && LSNear(LSStepIn(1.4,1,"1,1.5,2"),2));
+    CHECK(LSNear(LSHoldChance(0.71,11,13),(5*0.71+11)/18.0) && LSNear(LSHoldChance(0.5,0,0),0.5));
+    {ArrayResize(g_lss_total,4*(FPLS_SLOTS+1));ArrayResize(g_lss_held,4*(FPLS_SLOTS+1));
+     for(int i=0;i<4*(FPLS_SLOTS+1);i++){g_lss_total[i]=0;g_lss_held[i]=0;}
+     g_lss_total[LSStudyIndex(0,1)]=40;g_lss_held[LSStudyIndex(0,1)]=30;g_lss_total[LSStudyIndex(3,1)]=100;g_lss_held[LSStudyIndex(3,1)]=60;
+     g_lss_total[LSStudyIndex(2,1)]=10;g_lss_held[LSStudyIndex(2,1)]=10;
+     CHECK(LSNear(LSStudyRate(0,1),31.0/42) && LSNear(LSStudyRate(2,1),61.0/102) && LSNear(LSStudyRate(1,-1),0.5));}   // a family with 10 retests: every line's rate
+    // ---- settings: their own file for the workspace, checked when read; damaged or out of range is refused
+    {FPLSConfig a;LSDefaults(a);a.band_mode=1;a.band_atr=15;a.decide_atr=30;a.swing=3;a.tf_mask=(1<<1)|(1<<4);a.gap_mask=5;a.labels=true;a.marks=false;a.react_pips=15;
+     CHECK(LSWriteFile("s1.stats",a));FPLSConfig b;LSDefaults(b);
+     CHECK(LSReadFile("s1.stats",b) && b.band_mode==1 && b.band_atr==15 && b.decide_atr==30 && b.swing==3 && b.tf_mask==18 && b.gap_mask==5 && b.labels && !b.marks && LSNear(b.react_pips,15));
+     FPLSConfig bad=a;bad.decide_atr=10;CHECK(!LSWriteFile("s2.stats",bad));   // decided inside the band
+     bad=a;bad.tf_mask=0;CHECK(!LSWriteFile("s2.stats",bad));
+     g_disk["s3.stats"]=g_disk["s1.stats"].substr(0,20);FPLSConfig d;LSDefaults(d);CHECK(!LSReadFile("s3.stats",d) && d.band_mode==0);}
+    // ---- the window, from a price point line's buttons: Tuesday's London high (1.1050 at 05:12), H1 chart
+    g_chart.clear();
+    for(long t=SV(2026,11,17,14,0);t>=SV(2026,11,13,9,0);t-=3600){MqlRates r{};r.time=t;r.open=1.1;r.high=1.1001;r.low=1.0999;r.close=1.1;g_chart.push_back(r);}
+    g_fake_visible_bars=40;
+    long dtue=FPDaysFromCivil(2026,11,17);
+    FPPointConfig pc;FPPDefaults(pc);int lon=FindRow(pc,"London");
+    for(int r=0;r<pc.count;r++)pc.rows[r].enabled=r==lon;
+    g_test_now=SV(2026,11,17,14,0);PPMakeBars(g_test_now);g_xy_t0=SV(2026,11,17,0,0);
+    g_pcfg=pc;g_pcfg.days_back=2;g_pcfg.end_taken=false;g_pact=g_pcfg;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}
+    int l=OccOf(lon,dtue),k=-1;CHECK(l>=0);
+    for(int q=0;q<g_ppline_n;q++)if(g_ppline[q].occ==l && g_ppline[q].part==0)k=q;
+    CHECK(k>=0);
+    if(k>=0)
+      {
+       int x=(g_ppline[k].x0+g_ppline[k].x1)/2,y=g_ppline[k].y;
+       g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);CHECK(PPSelValid() && g_psel_part==0);
+       g_ui_dirty=true;BuildUI();
+       int go=RegFind(UIS("X.Go")),st=RegFind(UIS("X.Stats"));
+       CHECK(st>=0 && go>=0 && g_texts[UIS("X.Stats")]=="Stats" && g_reg[st].x>g_reg[go].x && HitPointChip(g_reg[st].x+U(5),g_reg[st].y+U(5)));
+       // Stats reads the line on the chart's timeframe: from 05:12 on, two touches from below (12:30 and 13:05), both held
+       Click(UIS("X.Stats"));
+       CHECK(g_ls_open && !PPSelValid() && g_ls_line.family==0 && g_ls_line.part==0 && LSNear(g_ls_line.lo,1.105) && g_ls_line.origin==SV(2026,11,17,5,12) && g_ls_line.end==0);
+       CHECK(g_ls_nslot==4 && g_ls_slot[0].tf==PERIOD_H1 && g_ls_slot[1].tf==PERIOD_M1 && g_ls_slot[2].tf==PERIOD_M15 && g_ls_slot[3].tf==PERIOD_H4);   // M1, M15, H4 picked
+       CHECK(g_ls_slot[0].r[g_ls_slot[0].o].time==SV(2026,11,17,5,0) && g_ls_slot[0].ntest==2 && g_ls_slot[0].t[0].out==FPLS_HELD && g_ls_slot[0].t[1].out==FPLS_HELD);
+       CHECK(g_ls_slot[0].r[g_ls_slot[0].t[0].start].time==SV(2026,11,17,12,0) && g_ls_slot[0].r[g_ls_slot[0].t[1].start].time==SV(2026,11,17,13,0) && g_ls_slot[0].t[0].dir==-1);
+       // the M1 tests inside each, and H4 over them
+       CHECK(LSV(0,1)==1 && LSV(1,1)==1 && LSV(0,3)==1 && LSV(1,3)==1 && LSNear(g_ls_w,4) && LSNear(g_ls_hw,4) && g_ls_group==3);
+       {FPLSLine q;CHECK(!LSLineOfPoint(l,3,q));                                       // a session's range box is no line
+        CHECK(g_pocc[l].tk[0]==SV(2026,11,17,13,5));
+        g_pact.end_taken=true;g_pact.taken_end=1;CHECK(LSLineOfPoint(l,0,q) && q.end==SV(2026,11,17,17,0));   // taken at 13:05: to the end of that day
+        g_pact.taken_end=4;CHECK(LSLineOfPoint(l,0,q) && q.end==0);                       // kept until the look back drops it: runs on
+        g_pact.taken_end=0;CHECK(LSLineOfPoint(l,0,q) && q.end==SV(2026,11,17,13,5));
+        g_pocc[l].pend[0]=SV(2026,11,17,13,30);CHECK(LSLineOfPoint(l,0,q) && q.end==SV(2026,11,17,13,30));g_pocc[l].pend[0]=0;
+        g_pocc[l].pflags[0]=8;CHECK(LSLineOfPoint(l,0,q) && q.end==0);g_pocc[l].pflags[0]=1;CHECK(LSLineOfPoint(l,0,q) && q.back);g_pocc[l].pflags[0]=0;
+        g_pact.end_taken=false;g_pact.taken_end=0;}
+       // the window: its buttons, tabs and body canvas; it counts as a window for the pointer
+       g_ui_dirty=true;BuildUI();
+       CHECK(RegFind(UIS("S.Bg"))>=0 && RegFind(UIS("S.Tab0"))>=0 && RegFind(UIS("S.Tab11"))>=0 && RegFind(UIS("S.Close"))>=0 && RegFind(UIS("S.Rd4"))>=0);
+       CHECK(g_texts[UIS("S.Title")].find("Stats: LNH")==0 && g_texts[UIS("S.V_band")]=="1" && g_texts[UIS("S.V_dec")]=="2" && g_ls_body_ready && g_objs.count(Obj("LSBody"))==1);
+       CHECK(LSHit(g_panel_x+U(20),g_panel_y+U(20)) && HitUI(g_panel_x+U(20),g_panel_y+U(20)) && !LSHit(g_panel_x+U(FPLS_PANEL_WIDTH)+5,g_panel_y+U(20)));
+       // a tab opens at its top
+       {g_ls_scroll=50;LSClick("Tab1");CHECK(g_ls_scroll==0);LSClick("Tab0");}
+       // every tab draws; the body says what it counted
+       g_body_texts.clear();g_rec_body=true;
+       for(int t=0;t<FPLS_TABS;t++)
+         {
+          LSClick("Tab"+std::to_string(t));CHECK(g_ls_tab==t && g_ls_scroll==0);g_ui_dirty=true;BuildUI();CHECK(g_texts[UIS("S.Tab"+std::to_string(t))]==LSTabName(t));
+          for(int y=g_ls_bh;y<g_ls_content;y+=g_ls_bh){g_ls_scroll=y;LSDrawBody();}
+          g_ls_scroll=0;LSDrawBody();
+         }
+       g_rec_body=false;
+       {bool exact=false;for(auto& x:g_body_texts)if(x=="tests")exact=true;CHECK(exact);}   // the Summary's first figure
+       CHECK(BodySaid("tests") && BodySaid("Reached before price came back to the line") && BodySaid("trap rate: of 0 closes through") && BodySaid("Rejections, checked on each higher timeframe"));
+       CHECK(BodySaid("Every test, in order") && BodySaid("No flip yet: the line has kept one role.") && BodySaid("Tests by hour, New York") && BodySaid("Study: every line on this chart"));
+       // Events: a click on an event finds its candle on the chart
+       LSClick("Tab11");g_ui_dirty=true;BuildUI();
+       CHECK(g_ls_hit_n>=3);
+       {int n0=g_nav_calls,row=g_ls_hit_n-1,bar=g_ls_hit_bar[row];
+        LSBodyClick(g_ls_bx+10,g_ls_by+(g_ls_hit_y0[row]+g_ls_hit_y1[row])/2-g_ls_scroll);
+        CHECK(g_nav_calls==n0+1 && g_ls_hl==bar && !g_autoscroll && g_ls_body_dirty);}
+       // the wheel scrolls a body taller than its window, and stops at its end
+       {LSClick("Tab4");g_ui_dirty=true;BuildUI();CHECK(g_ls_content>g_ls_bh);
+        CHECK(LSWheel(g_ls_bx+5,g_ls_by+5,-120) && g_ls_scroll==U(54) && !LSWheel(g_ls_bx-5,g_ls_by+5,-120));
+        for(int w=0;w<100;w++)LSWheel(g_ls_bx+5,g_ls_by+5,-120);
+        CHECK(g_ls_scroll==g_ls_content-g_ls_bh);LSWheel(g_ls_bx+5,g_ls_by+5,1200);CHECK(g_ls_scroll==0);}
+       // settings: a step up widens the band, saved for the workspace; the decision distance never sits inside the band
+       g_disk.erase(g_lsstore);LSClick("Up_band");CHECK(LSNear(g_lscfg.band_pips,1.5) && LSNear(g_lscfg.decide_pips,2) && g_disk.count(g_lsstore)==1);
+       LSClick("Up_band");LSClick("Up_band");CHECK(LSNear(g_lscfg.band_pips,3) && LSNear(g_lscfg.decide_pips,3));
+       LSClick("Dn_dec");CHECK(LSNear(g_lscfg.decide_pips,3));
+       LSClick("Atr");CHECK(g_lscfg.band_mode==1);g_ui_dirty=true;BuildUI();CHECK(g_texts[UIS("S.V_band")]=="10%" && g_texts[UIS("S.U_dec")]=="of ATR(14)");
+       LSClick("Pips");g_lscfg.band_pips=1;g_lscfg.decide_pips=2;LSChanged();
+       // timeframes picked: never none; reading another timeframe
+       {int m=g_lscfg.tf_mask;LSClick("Tf0");LSClick("Tf2");LSClick("Tf5");CHECK(g_lscfg.tf_mask==0 || g_lscfg.tf_mask==(1<<5));CHECK(g_lscfg.tf_mask!=0);g_lscfg.tf_mask=m;LSChanged();}
+       LSClick("Rd2");CHECK(LSReadTf()==PERIOD_M15 && g_ls_slot[0].tf==PERIOD_M15 && g_ls_slot[0].ntest==2);
+       LSClick("Rd4");CHECK(g_ls_read==PERIOD_CURRENT && LSReadTf()==PERIOD_H1);
+       // gap varieties switched off leave every count
+       {LSClick("Gap0");CHECK((g_lscfg.gap_mask&1)==0);LSClick("Gap0");CHECK((g_lscfg.gap_mask&1)!=0);}
+       // marks on the chart while open: a number at each test; none with marks off
+       {g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;int nums=0;for(auto& t:g_texts_out)if(t.t=="1" || t.t=="2")nums++;CHECK(nums>=2);
+        LSClick("Marks");CHECK(!g_lscfg.marks);g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;nums=0;for(auto& t:g_texts_out)if(t.t=="1" || t.t=="2")nums++;CHECK(nums==0);
+        LSClick("Marks");}
+       // another chart of the workspace changes the settings: picked up
+       // the timeframe read goes back to the chart's when it closes; hidden with the tool, its body goes too
+       {LSClick("Rd2");CHECK(LSReadTf()==PERIOD_M15);LSClose();CHECK(LSReadTf()==PERIOD_H1);
+        g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);g_ui_dirty=true;BuildUI();Click(UIS("X.Stats"));g_ui_dirty=true;BuildUI();CHECK(g_ls_open && g_ls_body_ready);
+        g_hidden=true;g_ui_dirty=true;BuildUI();CHECK(!g_ls_body_ready && g_objs.count(Obj("LSBody"))==0);g_hidden=false;g_ui_dirty=true;BuildUI();CHECK(g_ls_body_ready);}
+       // Esc closes it; so does opening another window
+       {OnChartEvent(CHARTEVENT_KEYDOWN,27,0,"");CHECK(!g_ls_open);g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("S.Bg"))<0 && !g_ls_body_ready && g_objs.count(Obj("LSBody"))==0);}
+       g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);g_ui_dirty=true;BuildUI();Click(UIS("X.Stats"));CHECK(g_ls_open);
+       OpenZones();CHECK(!g_ls_open && g_zeditor);CloseZones();
+       // nothing selected: no window
+       PPClearSel();LSOpen();CHECK(!g_ls_open && g_status.find("Stats needs a line")==0);
+       // not over another window: it waits for it to close
+       {g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);CHECK(PPSelValid());
+        g_zeditor=true;LSOpen();CHECK(!g_ls_open && g_status=="Close the Zones window first.");g_zeditor=false;
+        g_peditor=true;LSOpen();CHECK(!g_ls_open && g_status=="Close the Price points window first.");g_peditor=false;
+        g_reditor=true;LSOpen();CHECK(!g_ls_open && g_status=="Close the Risk window first.");g_reditor=false;PPClearSel();}
+      }
+    // ---- the study: every line on the chart, and the hold chance on line labels
+    {g_fake_ticks+=1000;BeginMouse(0,0);EndMouse(0,0);
+     g_lscfg.labels=true;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+     for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+     CHECK(g_lss_done && g_lsq_n>=2 && g_lss_lines==g_lsq_n && g_lss_n>=2 && g_lss_tf[0]==PERIOD_H1);
+     int o2=OccOf(lon,dtue);
+     string ch=LSLabelChance(0,g_pocc[o2].uid,g_pocc[o2].key,0);
+     CHECK(StringLen(ch)>=3 && ch.back()=='%');
+     // the label of London's high carries it
+     g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+     bool lab=false;for(auto& t:g_texts_out)if(t.t.find("LNH")==0 && t.t.find(ch)!=string::npos)lab=true;
+     CHECK(lab);
+     g_lscfg.labels=false;CHECK(LSLabelChance(0,g_pocc[o2].uid,g_pocc[o2].key,0)=="");
+     // an opening range gap (ORG) row: its zone once, whatever lines it draws
+     {int org=FindRow(g_pact,"ORG");g_pact.rows[org].enabled=true;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}
+      MQLArr<FPLSLine> q;int n=LSGather(q),zones=0,org_lines=0,occs=0;
+      for(int i=0;i<n;i++)if(q[i].uid==g_pact.rows[org].uid){org_lines++;if(q[i].part==3)zones++;}
+      for(int i=0;i<g_pocc_n;i++)if(g_pocc[i].row==org && g_pocc[i].state==1)occs++;
+      CHECK(occs>=1 && org_lines==occs && zones==occs && (g_pact.rows[org].parts&~FPPP_BOX)!=0);   // one zone per occurrence, not one per line
+      g_pact.rows[org].enabled=false;g_pocc_dirty=true;for(int f=0;f<10;f++){g_dirty=true;Render();}}
+     // settings that change what the study reads start it over
+     ulong key=g_lss_key;g_lscfg.band_pips=2;g_lscfg.decide_pips=2;CHECK(LSStudyKey()!=key && !LSStudyReady());g_lscfg.band_pips=1;CHECK(LSStudyReady());}
+    // ---- a Fib level: read from the drawing's later anchor; rayed right it runs on
+    {g_count=1;MakeFib(g_sets[0],779,"Stats fib",false,PERIOD_M5);
+     g_sets[0].ta=SV(2026,11,17,9,0);g_sets[0].tb=SV(2026,11,17,7,0);g_sets[0].pa=1.1050;g_sets[0].pb=1.0950;g_sets[0].left=g_sets[0].tb;g_sets[0].right=SV(2026,11,17,13,0);
+     g_dirty=true;Render();CHECK(g_geo[0].valid);
+     int ky=g_geo[0].ly[1],kx=(g_geo[0].xl+g_geo[0].xr)/2;
+     g_fake_ticks+=1000;BeginMouse(kx,ky);EndMouse(kx,ky);CHECK(g_selected==0 && FLSelValid());
+     g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Stats"))>=0);
+     Click(UIS("X.Stats"));
+     CHECK(g_ls_open && g_ls_line.family==2 && g_ls_line.part==1 && LSNear(g_ls_line.lo,1.1) && g_ls_line.origin==SV(2026,11,17,9,0) && g_ls_line.end==SV(2026,11,17,13,0));
+     CHECK(g_texts[UIS("S.Title")].find("Stats: Stats fib 50%")==0 || g_ls_line.name=="Stats fib 50%");
+     LSClose();
+     g_sets[0].ray_right=true;FPLSLine L;CHECK(LSLineOfFib(0,1,L) && L.end==0);g_sets[0].ray_right=false;
+     {g_selected=0;g_fsel_uid=779;g_fsel_level=1;LSOpen();
+      CHECK(g_ls_open && g_ls_slot[0].last>0 && g_ls_slot[0].r[g_ls_slot[0].last-1].time<SV(2026,11,17,13,0) && g_ls_slot[0].r[g_ls_slot[0].last-1].time==SV(2026,11,17,12,0));
+      g_sets[0].ray_left=true;LSCompute();CHECK(g_ls_line.back && g_ls_slot[0].o==0 && g_ls_slot[0].r[0].time<SV(2026,11,17,9,0));
+      g_sets[0].ray_left=false;LSClose();}
+     g_count=0;g_selected=-1;PPClearSel();}
+    // ---- a zone line: read from the candle that made the zone's high
+    {g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;FPZoneConfig zc;FPZoneDefaults(zc,false);int lz=FindZone(zc,"London KZ");
+     for(int q=0;q<zc.count;q++)zc.zones[q].enabled=q==lz;
+     zc.zones[lz].box=true;zc.zones[lz].ends=3;zc.zones[lz].open_line=0;
+     g_zcfg=zc;g_zact=zc;g_zact.broker_mode=1;g_zact.days_back=2;ZoneResolveBroker();
+     g_test_now=SV(2026,11,17,14,0);PPMakeBars(g_test_now);PPSetBar(2026,11,17,3,30,1.1,1.1020,1.0999,1.1);
+     g_xy_t0=SV(2026,11,17,0,0);
+     g_zocc_dirty=true;for(int f=0;f<10;f++){g_dirty=true;Render();}
+     int v=-1;for(int q=0;q<g_zvis_n;q++){int oc=g_zvis[q].occ;if(g_zocc[oc].zone==lz && g_zocc[oc].day==(int)dtue)v=q;}
+     CHECK(v>=0);
+     if(v>=0)
+       {
+        int oc=g_zvis[v].occ,x0=g_zvis[v].x0,yh=g_zvis[v].yh;
+        g_fake_ticks+=1000;BeginMouse(x0+50,yh);EndMouse(x0+50,yh);CHECK(ZLSelValid() && g_zsel_part==0);
+        g_ui_dirty=true;BuildUI();Click(UIS("X.Stats"));
+        CHECK(g_ls_open && g_ls_line.family==1 && g_ls_line.extreme==1 && LSNear(g_ls_line.lo,g_zocc[oc].hi) && g_ls_line.end==ZoneWeekEnd(oc));
+        CHECK(g_ls_nslot>0 && g_ls_slot[0].r[g_ls_slot[0].o].time==SV(2026,11,17,3,0));   // the H1 candle of 03:30, the zone's high
+        {FPLSLine q;g_zact.zones[lz].open_line=1;CHECK(LSLineOfZone(oc,3,q) && q.end==g_zocc[oc].te && q.extreme==0 && LSNear(q.lo,g_zocc[oc].op));
+         g_zact.zones[lz].open_line=2;CHECK(LSLineOfZone(oc,3,q) && q.end==ZoneDayEnd(oc));g_zact.zones[lz].open_line=0;CHECK(!LSLineOfZone(oc,3,q));}
+        LSClose();
+       }
+     g_zact.enabled=false;g_zcfg.enabled=false;g_zocc_n=0;}
+    // ---- the study's arithmetic on the prototype's sample: the HOD Mon line (1.08500) as a line drawn, M15 chart.
+    // Before each retest, the highest timeframe whose rejection had closed: #1 none (held); #2, #3, #5, #6, #7 H4 (held),
+    // #4 H4 (broke). Its own record: each test once plus once for H4 agreeing (all but #3): 11 of 13.
+    {int was=_Period;_Period=PERIOD_M15;g_tf=TFIndex(PERIOD_M15);
+     LSSampleBars();g_test_now=(datetime)LSSrv(4*1440);g_chart.clear();g_first_bar=0;
+     g_pact.enabled=false;g_zact.enabled=false;g_count=1;MakeFib(g_sets[0],780,"HOD Mon",true,PERIOD_M15);
+     long origin=0;for(auto& r:g_bars)if(r.high==1.08500){origin=r.time;break;}
+     g_sets[0].pa=1.085;g_sets[0].pb=1.085;g_sets[0].left=(datetime)origin;g_sets[0].right=g_test_now;g_sets[0].ray_right=true;g_sets[0].count=1;g_sets[0].levels[0].value=0;
+     LSDefaults(g_lscfg);g_lscfg.labels=true;g_ls_read=PERIOD_CURRENT;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+     for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+     CHECK(g_lss_done && g_lsq_n==1 && g_lss_n==2 && g_lss_tf[0]==PERIOD_M15 && g_lss_tf[1]==PERIOD_H4);
+     CHECK(g_lss_total[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_held[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_total[LSStudyIndex(2,1)]==6 && g_lss_held[LSStudyIndex(2,1)]==5);
+     CHECK(g_lss_total[LSStudyIndex(2,0)]==0 && g_lss_total[LSStudyIndex(3,1)]==6 && g_lss_total[LSStudyIndex(0,1)]==0);
+     ulong key=LSKeyOf(2,780,0,0);int j=LSHashFind(key,false);
+     CHECK(j>=0 && LSNear(g_lsh_hw[j],11) && LSNear(g_lsh_w[j],13) && g_lsh_group[j]==1 && g_lsh_family[j]==2);
+     double want=(5*(6.0/8)+11)/18;
+     CHECK(LSNear(LSChanceOfKey(key),want) && LSLabelChance(2,780,0,0)==" 82%");
+     // a refresh with the same settings keeps the chances on the labels while it reads, then serves its own
+     {CHECK(LSStudyStart(ZoneNow()) && g_lss_busy && LSStudyReady() && LSLabelChance(2,780,0,0)==" 82%" && g_lss_total[LSStudyIndex(2,1)]==6);
+      for(int f=0;f<30 && g_lss_busy;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+      CHECK(g_lss_done && !g_lss_busy && LSLabelChance(2,780,0,0)==" 82%" && g_lss_total[LSStudyIndex(2,1)]==6 && g_lss_lines==1);}
+     // without H4 to check against, the line's own earlier rejections group its retests: #1 none, #2 to #7 by M15
+     {int m=g_lscfg.tf_mask;g_lscfg.tf_mask=1;g_lss_done=false;for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+      CHECK(g_lss_done && g_lss_n==1 && g_lss_total[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_total[LSStudyIndex(2,0)]==6 && g_lss_held[LSStudyIndex(2,0)]==5);
+      g_lscfg.tf_mask=m;g_lss_done=false;for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}CHECK(g_lss_done && g_lss_n==2);}
+     // the window on the same line, read on the chart's M15: the same record, and the same chance
+     g_selected=0;g_fsel_uid=780;g_fsel_level=0;g_editor=false;g_drag=0;
+     LSOpen();
+     double rate=0;bool ready=false;double p=LSWindowChance(rate,ready);
+     CHECK(g_ls_open && ready && LSNear(rate,0.75) && LSNear(g_ls_hw,11) && LSNear(g_ls_w,13) && LSNear(p,want) && g_ls_slot[0].ntest==7);
+     CHECK(g_ls_nslot==3 && g_ls_slot[1].tf==PERIOD_M1 && g_ls_slot[2].tf==PERIOD_H4 && LSV(2,2)==-1 && LSV(0,2)==1 && LSV(1,1)==-1);   // H4 negates #3; M1 shows only breaks inside #2
+     // marks: the numbers of the bullish rejections (#5 to #7) under them, the bearish ones (#1 to #3) above
+     {int bull=0,bear=0;
+      g_xy_t0=LSSrv(900);g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;          // Monday 15:00 at x 0: #1 to #3 in view
+      for(auto& t:g_texts_out)if(t.t=="1" || t.t=="2" || t.t=="3")bear++;
+      g_xy_t0=LSSrv(2100);g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;         // Tuesday 11:00 at x 0: #5 to #7
+      for(auto& t:g_texts_out)if(t.t=="5" || t.t=="6" || t.t=="7")bull++;
+      CHECK(bull>=3 && bear>=3);}
+     // the Fib label carries it
+     g_texts_out.clear();g_rec=true;g_dirty=true;Render();g_rec=false;
+     bool lab=false;for(auto& t:g_texts_out)if(t.t.find(" 82%")!=string::npos)lab=true;
+     CHECK(lab);
+     LSClose();g_count=0;g_selected=-1;g_fsel_uid=0;g_fsel_level=-1;g_lscfg.labels=false;_Period=was;g_tf=TFIndex(PERIOD_H1);}
+    // ---- Share: the Stats settings are a part of the shared file of their own
+    {FPLSConfig a;LSDefaults(a);a.swing=4;g_lscfg=a;CHECK(LSSave());
+     MQLArr<string> names,files;
+     int n=FPSGather(names,files);bool has=false;for(int i=0;i<n;i++)if(names[i]=="stats" && files[i]==g_lsstore)has=true;
+     CHECK(has && FPSPartName("stats")=="Stats" && FPSPartsText(false,false,false,false,0,true)=="Stats");
+     CHECK(FPSExport()>0);g_lscfg.swing=1;LSSave();
+     g_share_parts=FPS_STATS;CHECK(FPSImport() && g_lscfg.swing==4 && g_share_msg.find("Imported Stats.")==0);
+     g_share_parts=31;LSDefaults(g_lscfg);}
+    g_chart.clear();g_fake_visible_bars=0;g_autoscroll=true;g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;g_tf_real=false;
    }
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);

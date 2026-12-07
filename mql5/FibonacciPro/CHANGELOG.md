@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.71.03 | `Fibonacci_Pro_20.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. The calibration script is unchanged (1.66). |
+| 1.72 | `Fibonacci_Pro_21.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. The calibration script is unchanged (1.66). |
+| 1.71.03 | `Fibonacci_Pro_20.mq5` | Kept unchanged. Commit `673780a`. 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. |
 | 1.71.02 | `Fibonacci_Pro_19.mq5` | Kept unchanged. Commit `f994292`. 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. |
 | 1.71.01 | `Fibonacci_Pro_18.mq5` | Kept unchanged. Commit `acaf71c`. 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. |
 | 1.71 | `Fibonacci_Pro_17.mq5` | Kept unchanged. Commit `2bcdac2`. 1.70 with the Share popup fixed: in 1.70 it closed as soon as it opened. |
@@ -38,6 +39,50 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - Zone, price point and risk settings, and zone and price point presets, saved by 1.71.01 can't be read by 1.71 or older (details under 1.71.01). Its drawings file is the same as before.
 - Price point settings and presets saved by 1.71.02 can't be read by 1.71.01 or older. Its zone settings and presets can, unless a zone uses Look back (details under 1.71.02).
 - 1.71.03 saves its settings as 1.71.02 does; 1.71.02 reads them unless a price point row of type Candle draws more than its open.
+- 1.72 saves every file as 1.71.03 does, plus a Stats settings file that older versions don't open. Their Share skips its Stats part.
+
+## 1.72
+
+The toolbar and the indicator's properties in MetaTrader show 1.72.
+
+**Stats: how price behaved at a line.** The buttons of a selected line have a new one, **Stats**, after Origin. It opens a window that reads every closed candle of the line's life and counts what price did there. It works for price point lines, an FVG, OB or gap zone (its bottom and top), zone lines (high, low, 50%, opening price), Fib levels and horizontal lines you drew.
+- **The line's life:** from where it formed to where it ends by its own setting (taken, end of day or week, cast forward, look back, an end dragged by hand), or to now when it runs on or is rayed forward. Rayed back, it is read from the chart's first candle (at most 60,000 candles per timeframe, the newest). A zone's high and low form at the candle that made them; its 50% line at the later of the two.
+- **Read on** the chart's timeframe (marked *), or M1, M5, M15, M30, H1, H4 or D1. The candle still forming is not read.
+- It reads the line again every 10 seconds, so new candles count. The footer says how many candles were read.
+
+**The rules** (as in the prototype, with your answers):
+- **Touch band:** 1 pip either side of the line to start with (it can't go lower), or a share of ATR(14) of the timeframe read: Pips or ATR. A candle that reaches the band touches the line.
+- **Decided at:** a close this far from the line has left it. It is a setting of its own: 2 pips, or 20% of ATR, to start with. It never sits inside the band (widening the band moves it out too).
+- **Test:** one visit to the line, from the first candle at the band to the first close past the decision distance. Several candles at the line are one test, with how many there were. Tests start once price has first left the line it formed at.
+- **Rejection:** a test that leaves on the side price came from: from above it is bullish (held as support), from below bearish (held as resistance). A touch stays within the band, a sweep goes further through and still closes back, and a **reversed trade-through** is a candle that closed through followed by one that closed straight back: the pair counts as one rejection.
+- **Trade-through:** a close through that the next candle didn't reverse. It flips the line's role. It came with **displacement** when its body is at least 1.5 times the average of the 20 before it; its **follow-through** is how far price kept going past the line within 12 candles; it **failed later** when price closed back within 6 candles.
+- **Reaction:** after a rejection, the furthest price got from the line before it came back to the band, within 12 candles. **Away / risk** divides it by how far the rejection went through the line plus one band.
+- **Near miss:** price turned within 3 pips of the band without reaching it, then moved at least the reaction threshold (10 pips) away. Not a test.
+- **Market structure shift:** after a rejection, a close beyond the last swing on the other side, within 20 candles, before price closes back through the line. A swing high has lower highs on both sides: 1 candle each side to start with.
+- **Streak:** back-to-back rejections, reversed trade-throughs included; a trade-through ends it. At least 2 to start with.
+- **Gaps over the line:** FVG, UFVG, VI, SPB, IFVG (an FVG closed through), BPR and opening gaps, each counted once as its most specific variety. Each can be switched off.
+
+**Tabs:**
+- **Summary:** tests, held and broke, the hold chance, how often rejections reacted, the streak running now, every test in order, and where price is now.
+- **Rejections:** touches, sweeps and reversed trade-throughs per side, candles at the line, how far through, how far away, the stop that outlasted them all, and each one.
+- **Reversed TTs:** how many, the **trap rate** (the share of closes through this line that the next candle reversed), how far they closed through and back, what came next, and next to the other kinds of rejection.
+- **Trade-throughs:** displacement, follow-through, failed later, and whether the retest from the other side held.
+- **Reactions:** the reaction ratio (rejections that moved at least the set pips away, divided by all rejections), median and largest moves, in ATRs, away / risk, how long to the furthest point and back, targets of 5 to 30 pips reached, and by kind, by order in a role, by session and by what the highest timeframe said; near misses.
+- **Roles:** the line's support and resistance periods on a timeline, the tests of each, every flip and whether its first retest held.
+- **FVGs**, **Structure** (structure shifts by kind of rejection), **Streaks** (each streak and what came after), **Sessions** (Asia, London and New York, and tests by hour).
+- **Timeframes:** each test of the timeframe read looked up on the timeframes picked (M1, M15 and H4 to start). A higher one agrees when its own test over that moment ended the same way, and negates it when that test broke through or turned the other way; a lower one agrees when it shows the same rejection inside. The rejections every timeframe saw, each pair of timeframes, and what happened next after an agreed and a negated rejection.
+- **Events:** every event in time order.
+- A click on a row with a time (an event, a rejection, a gap...) scrolls the chart there and marks the candle. The mouse wheel scrolls a tab.
+
+**Hold chance for the next test.** The study's rate for lines like this one (by the highest timeframe that has shown a rejection), which counts as much as 5 tests, moved by the line's own tests: each counts once, plus once for every higher timeframe that agreed with it. The **study** reads every line on the chart in the background the same way (price point lines and zones, zone lines, Fib levels and lines drawn, as far as the chart has read them) and counts how often each held its next retest, grouped by the highest timeframe that had shown a rejection before it. Rates are smoothed (one held and one broken added), and a family (price points, zone lines, Fib levels) uses its own rate once it has 30 retests, else every line's. It is read again when what it depends on changes, and every five minutes.
+
+**Hold % on line labels** (the window's footer; off to start): the chance after the names of price point lines and zones, Fib levels and the zone opening price, and at the end of zone high, low and 50% lines. Every chart of the workspace follows it.
+
+**Marks on the chart** while the window is open (its footer): the band and the line's role (red as resistance, green as support), each rejection's triangle and number, trade-throughs, where reversed trade-throughs closed through, structure shifts, gaps over the line, near misses, the candle clicked, and in the Timeframes tab the highest timeframe's candles behind.
+
+Esc closes it, and so does opening another window. It doesn't open while Properties, Zones, Risk or Price points is open.
+
+**Files:** the Stats settings have a file of their own for the workspace (`<server>_<login>_<workspace>.stats`), which every chart of the workspace shares. **Share** carries them as a fifth part, **Stats**. Every other file is as 1.71.03 saves it, so 1.71.03 opens everything 1.72 saves.
 
 ## 1.71.03
 
