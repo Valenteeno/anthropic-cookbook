@@ -13,13 +13,20 @@ int SymbolsTotal(bool){return 0;}string SymbolName(int,bool){return "";}bool Sym
 // As in MT5, the canvas is an object on the chart: created with it, deleted with it.
 bool CCanvas::CreateBitmapLabel(long chart,int sub,const string& name,int,int,int w,int h,ENUM_COLOR_FORMAT){m_w=w;m_h=h;m_name=name;ObjectCreate(chart,name,OBJ_BITMAP_LABEL,sub,0,0);return true;}
 void CCanvas::Destroy(){m_w=0;m_h=0;if(!m_name.empty()){ObjectDelete(0,m_name);m_name="";}}int CCanvas::Width(){return m_w;}int CCanvas::Height(){return m_h;}void CCanvas::Erase(uint){}void CCanvas::Update(bool){}
-void CCanvas::PixelSet(int,int,uint){}void CCanvas::Rectangle(int,int,int,int,uint){}
+void CCanvas::PixelSet(int,int,uint){}void CCanvas::Rectangle(int,int,int,int,uint){}void CCanvas::FillTriangle(int,int,int,int,int,int,uint){}
 #ifndef TEST_OWN_CANVAS
 void CCanvas::FillRectangle(int,int,int,int,uint){}
 #endif
 void CCanvas::Line(int,int,int,int,uint){}
 #ifndef TEST_OWN_FONT
 bool CCanvas::FontSet(const string&,int,uint,uint){return true;}
+#endif
+#ifndef TEST_OWN_TEXTSIZE
+// As MT5 sizes text: a positive size in pixels, a negative one in tenths of a point (at the screen's
+// DPI, 96 unless a test sets it); half the size a character, 1.25 times it a line.
+static double g_fake_font_px=12;static bool g_fake_measure=true;static int g_fake_dpi=96;
+bool TextSetFont(const string&,int size,uint,int){g_fake_font_px=size>0?size:-size*g_fake_dpi/720.0;return size!=0;}
+bool TextGetSize(const string& t,uint& w,uint& h){if(!g_fake_measure){w=0;h=0;return false;}w=(uint)(t.size()*g_fake_font_px/2+0.5);h=(uint)(g_fake_font_px*1.25+0.5);return true;}
 #endif
 int CCanvas::TextWidth(const string& t){return (int)t.size()*6;}int CCanvas::TextHeight(const string&){return 14;}
 #ifndef TEST_OWN_TEXTOUT

@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.72 | `Fibonacci_Pro_21.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. The calibration script is unchanged (1.66). |
+| 1.72.01 | `Fibonacci_Pro_22.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72 with larger Stats text you can size (A- / A+), a scroll bar in the Stats window, and the touch band starting at 0. The calibration script is unchanged (1.66). |
+| 1.72 | `Fibonacci_Pro_21.mq5` | Kept unchanged. Commit `5da7418`. 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. |
 | 1.71.03 | `Fibonacci_Pro_20.mq5` | Kept unchanged. Commit `673780a`. 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. |
 | 1.71.02 | `Fibonacci_Pro_19.mq5` | Kept unchanged. Commit `f994292`. 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. |
 | 1.71.01 | `Fibonacci_Pro_18.mq5` | Kept unchanged. Commit `acaf71c`. 1.71 with zone lines to the end of the week or cast forward, hover info that a zone never hides, risk numbers written on their lines, ray/hide/row buttons for zone lines and Fib levels, price points taken by session, tabs of your own and single-time rows. |
@@ -40,6 +41,25 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - Price point settings and presets saved by 1.71.02 can't be read by 1.71.01 or older. Its zone settings and presets can, unless a zone uses Look back (details under 1.71.02).
 - 1.71.03 saves its settings as 1.71.02 does; 1.71.02 reads them unless a price point row of type Candle draws more than its open.
 - 1.72 saves every file as 1.71.03 does, plus a Stats settings file that older versions don't open. Their Share skips its Stats part.
+- Stats settings saved by 1.72.01 can't be read by 1.72, which falls back to its backup or its defaults (details under 1.72.01). Every other file is as 1.72 saves it.
+
+## 1.72.01
+
+The toolbar shows 1.72.01; the indicator's properties in MetaTrader show 1.72.
+
+**Stats: larger text, in a size you choose.**
+- The window's text (descriptions, tables, figures, events) is now set in points, as the panel's own labels are, so it follows Windows' display scaling. It starts at 10 pt. 1.72 drew it at a fixed 12 pixels, which came out smaller than the labels, and smaller still on a scaled screen.
+- **A-** and **A+**, beside the close button, set it from 8 to 20 pt. The size is saved with the other Stats settings and every chart of the workspace uses it.
+- The tables, figures and timelines grow with the text, and the window grows wider with them, as far as the chart allows. On a chart too narrow for that, the text is made smaller to fit, so nothing is cut off.
+
+**Stats: scrolling.**
+- A scroll bar on the right of the window: an arrow moves a row, a click on the bar above or below the thumb moves a page, and the thumb can be dragged. Holding an arrow, or the bar, keeps it moving.
+- The mouse wheel scrolls three rows a notch anywhere over the window. In 1.72 it worked only over the tables and text, and relied on where MetaTrader reported the wheel turned; now where the pointer last moved counts too. A touchpad's part of a notch moves its share.
+
+**The touch band starts at 0**, and 0 is the default: a candle has to reach the line itself to touch it, and any way past the line makes the rejection a sweep. Steps: 0, 0.5, 1, 1.5, 2, 3 ... 50 pips, or 0, 5, 10 ... 50% of ATR(14). **Decided at** keeps its own setting (2 pips, or 20% of ATR, to start with).
+- A rejection that reached the line and went no further has nothing to risk with no band, so **Away / risk** leaves it out (it shows -).
+
+**Files:** the Stats settings file is schema 2, which adds the text size. 1.72.01 reads 1.72's file: a touch band at 1.72's default (1 pip, or 10% of ATR) moves to 0, any other band is kept, and the text starts at 10 pt. 1.72 can't read a schema 2 file: it falls back to its backup or its defaults. Share carries the Stats part as before. Every other file is as 1.72 saves it.
 
 ## 1.72
 

@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_21.mq5 (1.72), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_22.mq5 (1.72.01), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -38,9 +38,21 @@ static std::vector<string> g_body_texts;static bool g_rec_body=false;
 void CCanvas::TextOut(int x,int y,const string& t,uint,uint)
   {if(g_rec && this==&g_line_canvas)g_texts_out.push_back({x,y,t});if(g_rec_body && this==&g_ls_body)g_body_texts.push_back(t);}
 static bool BodySaid(const string& t){for(auto& x:g_body_texts)if(x.find(t)!=string::npos)return true;return false;}
+// 1.72's defaults: the touch band from 1 pip (10% of ATR). The tests written for 1.72 keep them.
+static void LSDefaults172(FPLSConfig& c){LSDefaults(c);c.band_pips=1;c.band_atr=10;}
+// A settings file as 1.72 wrote it (schema 1: no text size).
+static void LSWrite172(const string& name,FPLSConfig& c)
+  {
+   int f=FileOpen(name,FILE_WRITE|FILE_BIN);
+   FileWriteInteger(f,FPLS_MAGIC);FileWriteInteger(f,1);
+   FileWriteInteger(f,c.band_mode);FileWriteDouble(f,c.band_pips);FileWriteInteger(f,c.band_atr);FileWriteDouble(f,c.decide_pips);FileWriteInteger(f,c.decide_atr);
+   FileWriteInteger(f,c.swing);FileWriteInteger(f,c.look);FileWriteInteger(f,c.react);FileWriteDouble(f,c.react_pips);FileWriteDouble(f,c.near_pips);FileWriteInteger(f,c.fail);FileWriteDouble(f,c.disp);
+   FileWriteInteger(f,c.streak);FileWriteInteger(f,c.tf_mask);FileWriteInteger(f,c.gap_mask);FileWriteInteger(f,(c.marks?1:0)|(c.labels?2:0));FileWriteInteger(f,FPLS_END);
+   FileClose(f);
+  }
 // Fonts set on the line canvas: how many were bold.
-static int g_bold_sets=0;
-bool CCanvas::FontSet(const string&,int,uint flags,uint){if(flags==FW_BOLD)g_bold_sets++;return true;}
+static int g_bold_sets=0,g_body_font=0;   // ... and the Stats body's last font size
+bool CCanvas::FontSet(const string&,int size,uint flags,uint){if(flags==FW_BOLD)g_bold_sets++;if(this==&g_ls_body)g_body_font=size;return true;}
 static int RowPieces(int y,int xa,int xb){int n=0;for(auto& r:g_rects)if(!r.fill && r.y0==y && r.y1==y && r.x1>=xa && r.x0<=xb)n++;return n;}
 // Colour left on the shading canvas at (x,y): the last recorded fill there wins, as on a canvas.
 static uint FillAt(int x,int y){uint c=0;for(auto& r:g_rects)if(r.fill && r.x0<=x && x<=r.x1 && r.y0<=y && y<=r.y1)c=r.c;return c;}
@@ -3461,16 +3473,16 @@ int main()
     g_zact.enabled=false;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
     g_owner=true;g_hidden=false;g_editor=false;g_zeditor=false;g_reditor=false;g_peditor=false;g_list=false;g_popup=0;g_count=0;g_selected=-1;
     g_width=1000;g_height=700;g_tf=TFIndex(PERIOD_H1);g_cull_ok=false;g_view_scale=0;g_view_max=1.2;g_m1_from=0;g_m5_from=0;g_first_bar=0;
-    g_psel_uid=0;g_pflag_n=0;g_pocc_n=0;PPClearSel();g_lsstore="mem172.stats";g_disk.erase(g_lsstore);LSDefaults(g_lscfg);
+    g_psel_uid=0;g_pflag_n=0;g_pocc_n=0;PPClearSel();g_lsstore="mem172.stats";g_disk.erase(g_lsstore);LSDefaults172(g_lscfg);
     // ---- the rules match the approved prototype exactly on its sample: every test, gap, near miss, role and verdict
-    {LSSampleBars();FPLSConfig c;LSDefaults(c);
+    {LSSampleBars();FPLSConfig c;LSDefaults172(c);
      std::string pips=LSDump(c);CHECK(pips==LS_PROTO_PIPS);
      c.band_mode=1;std::string atr=LSDump(c);CHECK(atr==LS_PROTO_ATR);
      if(pips!=LS_PROTO_PIPS || atr!=LS_PROTO_ATR)
        {std::string e=pips==LS_PROTO_PIPS?atr:pips,w=pips==LS_PROTO_PIPS?LS_PROTO_ATR:LS_PROTO_PIPS;size_t i=0;while(i<e.size() && i<w.size() && e[i]==w[i])i++;
         std::printf("dump differs at %zu: got [%s] want [%s]\n",i,e.substr(i>40?i-40:0,120).c_str(),w.substr(i>40?i-40:0,120).c_str());}}
     // ---- the rules on hand-made M15 candles, a line at 1.1000 (band 1 pip, decided at 2)
-    FPLSConfig c;LSDefaults(c);const double L=1.1;
+    FPLSConfig c;LSDefaults172(c);const double L=1.1;
     static FPLSSlot s;
     // a touch from below, closed back: one bearish rejection, how far price got away, nothing after
     {LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.09995,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},c);
@@ -3575,6 +3587,47 @@ int main()
      FPLSConfig bad=a;bad.decide_atr=10;CHECK(!LSWriteFile("s2.stats",bad));   // decided inside the band
      bad=a;bad.tf_mask=0;CHECK(!LSWriteFile("s2.stats",bad));
      g_disk["s3.stats"]=g_disk["s1.stats"].substr(0,20);FPLSConfig d;LSDefaults(d);CHECK(!LSReadFile("s3.stats",d) && d.band_mode==0);}
+    // ---- 1.72.01: the touch band starts at 0, the default: a candle must reach the line itself
+    {FPLSConfig z;LSDefaults(z);
+     CHECK(LSNear(z.band_pips,0) && z.band_atr==0 && LSNear(z.decide_pips,2) && z.decide_atr==20 && z.text_pt==10 && LSValidConfig(z));
+     // half a pip short is no test without a band (1.72's 1 pip made it a touch)
+     LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.09995,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+     LSAnalyse(s,L,L,LSPip(),z,true);CHECK(s.armed==1 && s.ntest==0);
+     // reaching the line exactly is a touch: nothing past it, so no stop beyond it either
+     LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.1000,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+     LSAnalyse(s,L,L,LSPip(),z,true);
+     CHECK(s.ntest==1 && s.t[0].out==FPLS_HELD && s.t[0].dir==-1 && s.t[0].kind==FPLS_TOUCH && s.t[0].start==2 && LSNear(s.t[0].depth,0) && LSNear(s.t[0].risk,0) && LSNear(s.t[0].rmult,0) && LSNear(s.t[0].react,25));
+     // any way past it is a sweep
+     LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.10005,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+     LSAnalyse(s,L,L,LSPip(),z,true);
+     CHECK(s.ntest==1 && s.t[0].kind==FPLS_SWEEP && LSNear(s.t[0].depth,0.5) && LSNear(s.t[0].risk,0.5) && LSNear(s.t[0].rmult,50));
+     // ... from above as well: a dip to the line itself, closed back up, is a bullish touch
+     LSMake(s,{{1.1010,1.1015,1.1000,1.1012},{1.1012,1.1020,1.1008,1.1015},{1.1015,1.1016,1.1000,1.1010},{1.1010,1.1030,1.1008,1.1028}},z);
+     LSAnalyse(s,L,L,LSPip(),z,true);
+     CHECK(s.ntest==1 && s.t[0].out==FPLS_HELD && s.t[0].dir==1 && s.t[0].kind==FPLS_TOUCH && LSNear(s.t[0].depth,0));
+     // ATR bands from 0 too
+     z.band_mode=1;LSMake(s,{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.09995,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+     LSAnalyse(s,L,L,LSPip(),z,true);CHECK(s.ntest==0 && s.band[2]==0 && s.dec[2]>0);}
+    // ... and its steps: 0, 0.5, 1 pip (0, 5% of ATR); the decision distance keeps its own, never inside the band
+    {FPLSConfig keep=g_lscfg;LSDefaults(g_lscfg);
+     CHECK(LSStep("band",-1) && LSNear(g_lscfg.band_pips,0) && LSStep("band",1) && LSNear(g_lscfg.band_pips,0.5) && LSStep("band",1) && LSNear(g_lscfg.band_pips,1) && LSNear(g_lscfg.decide_pips,2));
+     CHECK(LSStep("dec",-1) && LSNear(g_lscfg.decide_pips,1.5) && LSStep("dec",-1) && LSNear(g_lscfg.decide_pips,1) && LSStep("dec",-1) && LSNear(g_lscfg.decide_pips,1));
+     g_lscfg.band_mode=1;CHECK(LSStep("band",-1) && g_lscfg.band_atr==0 && LSStep("band",1) && g_lscfg.band_atr==5 && g_lscfg.decide_atr==20);
+     g_lscfg=keep;}
+    // ---- 1.72.01 settings: the text size kept; a 1.72 file (schema 1) is read, its 1-pip (10%) default band
+    // moving to 0 (a band chosen is kept) and the text taking its default
+    {FPLSConfig a;LSDefaults172(a);a.swing=3;a.labels=true;LSWrite172("old.stats",a);
+     FPLSConfig b;LSDefaults(b);b.text_pt=14;
+     CHECK(LSReadFile("old.stats",b) && LSNear(b.band_pips,0) && b.band_atr==0 && LSNear(b.decide_pips,2) && b.swing==3 && b.labels && b.text_pt==10);
+     a.band_pips=2;a.band_atr=15;a.decide_pips=3;a.decide_atr=30;LSWrite172("old.stats",a);
+     CHECK(LSReadFile("old.stats",b) && LSNear(b.band_pips,2) && b.band_atr==15 && LSNear(b.decide_pips,3) && b.decide_atr==30);
+     FPLSConfig n;LSDefaults(n);n.text_pt=16;CHECK(LSWriteFile("new.stats",n));
+     FPLSConfig m;LSDefaults(m);CHECK(LSReadFile("new.stats",m) && m.text_pt==16 && LSNear(m.band_pips,0) && m.band_atr==0);
+     n.text_pt=FPLS_TEXT_MAX+1;CHECK(!LSWriteFile("bad.stats",n));n.text_pt=FPLS_TEXT_MIN-1;CHECK(!LSWriteFile("bad.stats",n));
+     n.text_pt=10;n.band_pips=-0.5;CHECK(!LSWriteFile("bad.stats",n));
+     n.band_pips=0;n.decide_pips=0;CHECK(!LSWriteFile("bad.stats",n));               // a test has to be decided somewhere
+     n.decide_pips=2;n.band_mode=1;n.band_atr=0;n.decide_atr=0;CHECK(!LSWriteFile("bad.stats",n));
+     n.decide_atr=5;CHECK(LSWriteFile("bad.stats",n));}
     // ---- the window, from a price point line's buttons: Tuesday's London high (1.1050 at 05:12), H1 chart
     g_chart.clear();
     for(long t=SV(2026,11,17,14,0);t>=SV(2026,11,13,9,0);t-=3600){MqlRates r{};r.time=t;r.open=1.1;r.high=1.1001;r.low=1.0999;r.close=1.1;g_chart.push_back(r);}
@@ -3614,7 +3667,13 @@ int main()
        g_ui_dirty=true;BuildUI();
        CHECK(RegFind(UIS("S.Bg"))>=0 && RegFind(UIS("S.Tab0"))>=0 && RegFind(UIS("S.Tab11"))>=0 && RegFind(UIS("S.Close"))>=0 && RegFind(UIS("S.Rd4"))>=0);
        CHECK(g_texts[UIS("S.Title")].find("Stats: LNH")==0 && g_texts[UIS("S.V_band")]=="1" && g_texts[UIS("S.V_dec")]=="2" && g_ls_body_ready && g_objs.count(Obj("LSBody"))==1);
-       CHECK(LSHit(g_panel_x+U(20),g_panel_y+U(20)) && HitUI(g_panel_x+U(20),g_panel_y+U(20)) && !LSHit(g_panel_x+U(FPLS_PANEL_WIDTH)+5,g_panel_y+U(20)));
+       CHECK(LSHit(g_panel_x+U(20),g_panel_y+U(20)) && HitUI(g_panel_x+U(20),g_panel_y+U(20)) && !LSHit(g_panel_x+U(g_ls_pw)+5,g_panel_y+U(20)));
+       // 1.72.01: 10 pt text, in points like the panel's labels, measures 10/9 of 1.72's 12 px here: the body's
+       // layout grows with it (524 -> 582), and the window with it and its scroll bar (540 -> 616), with A- / A+
+       // beside the close button
+       CHECK(g_lscfg.text_pt==10 && LSNear(g_ls_k,10.0/9) && g_ls_pw==616 && g_ls_font==100 && LSHit(g_panel_x+U(610),g_panel_y+U(20)) && g_ls_bw==U(600) && LSU(524)==582);
+       CHECK(RegFind(UIS("S.TxDn"))>=0 && RegFind(UIS("S.TxUp"))>=0 && g_reg[RegFind(UIS("S.Close"))].x==g_panel_x+U(586) && g_reg[RegFind(UIS("S.TxUp"))].x==g_panel_x+U(554));
+       {LSFont(false);CHECK(g_body_font==-100);LSFont(true,20);CHECK(g_body_font==-167);}   // tenths of a point: it follows the screen's scaling
        // a tab opens at its top
        {g_ls_scroll=50;LSClick("Tab1");CHECK(g_ls_scroll==0);LSClick("Tab0");}
        // every tab draws; the body says what it counted
@@ -3637,9 +3696,109 @@ int main()
         CHECK(g_nav_calls==n0+1 && g_ls_hl==bar && !g_autoscroll && g_ls_body_dirty);}
        // the wheel scrolls a body taller than its window, and stops at its end
        {LSClick("Tab4");g_ui_dirty=true;BuildUI();CHECK(g_ls_content>g_ls_bh);
-        CHECK(LSWheel(g_ls_bx+5,g_ls_by+5,-120) && g_ls_scroll==U(54) && !LSWheel(g_ls_bx-5,g_ls_by+5,-120));
+        // 1.72.01: three rows a notch (21 px rows at 10 pt), anywhere over the window, not beside it
+        CHECK(LSU(19)==21 && LSWheel(g_ls_bx+5,g_ls_by+5,-120) && g_ls_scroll==63 && LSWheel(g_ls_bx-5,g_ls_by+5,-120) && g_ls_scroll==126);
+        CHECK(!LSWheel(g_panel_x+U(g_ls_pw)+5,g_ls_by+5,-120) && g_ls_scroll==126);
+        // where the pointer last moved counts when the wheel's own coordinates miss the window
+        {bool in=g_mouse_in;int mx=g_mouse_x,my=g_mouse_y;g_mouse_in=true;g_mouse_x=g_ls_bx+20;g_mouse_y=g_ls_by+20;
+         CHECK(LSWheel(3000,-40,120) && g_ls_scroll==63);
+         g_mouse_x=g_panel_x+U(g_ls_pw)+20;CHECK(!LSWheel(3000,-40,120) && g_ls_scroll==63);
+         g_mouse_in=false;g_mouse_x=g_ls_bx+20;CHECK(!LSWheel(3000,-40,120) && g_ls_scroll==63);   // the pointer left the chart: not its last place
+         g_mouse_in=in;g_mouse_x=mx;g_mouse_y=my;}
+        // a touchpad's part of a notch moves its share
+        CHECK(LSWheel(g_ls_bx+5,g_ls_by+5,-40) && g_ls_scroll==84);
         for(int w=0;w<100;w++)LSWheel(g_ls_bx+5,g_ls_by+5,-120);
         CHECK(g_ls_scroll==g_ls_content-g_ls_bh);LSWheel(g_ls_bx+5,g_ls_by+5,1200);CHECK(g_ls_scroll==0);}
+       // 1.72.01: the scroll bar beside the body. Presses come from the pointer's moves: an arrow moves a row,
+       // the track a page, the thumb drags; arrows and track repeat while held
+       {LSDrawBody();
+        int bx=g_ls_bx+g_ls_bw-g_ls_sbw/2,top=g_ls_by+g_ls_sbw/2,bot=g_ls_by+g_ls_bh-g_ls_sbw/2,most=g_ls_content-g_ls_bh,row=LSU(19);
+        CHECK(g_ls_sbw==U(16) && g_ls_cw==g_ls_bw-U(18) && g_ls_cw==LSU(524) && most>0 && LSBarPart(bx,top)==-1 && LSBarPart(bx,bot)==1 && LSBarPart(g_ls_bx+g_ls_cw-2,top)==0 && LSBarPart(bx,g_ls_by+g_ls_ty+g_ls_th/2)==3);
+        HandlePointer(bx,bot,true);CHECK(g_ls_spress==1 && g_ls_scroll==row && g_ls_open);HandlePointer(bx,bot,false);CHECK(g_ls_spress==0 && g_ls_open);
+        HandlePointer(bx,top,true);HandlePointer(bx,top,false);CHECK(g_ls_scroll==0);
+        HandlePointer(bx,top,true);HandlePointer(bx,top,false);CHECK(g_ls_scroll==0);          // at the top already
+        // held: again after 0.4 s, then every 50 ms, while the pointer stays on the arrow
+        HandlePointer(bx,bot,true);CHECK(g_ls_scroll==row);
+        g_fake_ticks+=300;LSTick(g_fake_ticks);CHECK(g_ls_scroll==row);
+        g_fake_ticks+=100;LSTick(g_fake_ticks);CHECK(g_ls_scroll==2*row);
+        g_fake_ticks+=50;LSTick(g_fake_ticks);CHECK(g_ls_scroll==3*row);
+        g_fake_ticks+=20;LSTick(g_fake_ticks);CHECK(g_ls_scroll==3*row);
+        HandlePointer(bx-g_ls_sbw*3,bot,true);g_fake_ticks+=100;LSTick(g_fake_ticks);CHECK(g_ls_scroll==3*row);   // slid off the arrow
+        HandlePointer(bx-g_ls_sbw*3,bot,false);g_fake_ticks+=1000;LSTick(g_fake_ticks);CHECK(g_ls_scroll==3*row && g_ls_spress==0);
+        // released where only the click reports it (no move up): the repeat stops all the same
+        HandlePointer(bx,bot,true);CHECK(g_ls_scroll==4*row);FinishPointer(bx,bot);g_fake_ticks+=500;LSTick(g_fake_ticks);g_fake_ticks+=500;LSTick(g_fake_ticks);
+        CHECK(g_ls_scroll==4*row && g_ls_spress==0);g_ls_scroll=3*row;
+        // the track: a page (the body less two rows) toward the pointer, again while held until the thumb reaches it
+        g_ls_scroll=0;LSDrawBody();int page=g_ls_bh-2*row,py=g_ls_by+g_ls_bh-g_ls_sbw-2;
+        HandlePointer(bx,py,true);CHECK(g_ls_spress==2 && g_ls_scroll==std::min(page,most));LSDrawBody();
+        for(int r=0;r<40;r++){g_fake_ticks+=60;LSTick(g_fake_ticks);LSDrawBody();}
+        CHECK(g_ls_scroll==most || LSBarPart(bx,py)==3);
+        HandlePointer(bx,py,false);
+        {int s0=g_ls_scroll;CHECK(s0>0 && LSBarPart(bx,g_ls_by+g_ls_sbw+1)==-2);
+         HandlePointer(bx,g_ls_by+g_ls_sbw+1,true);HandlePointer(bx,g_ls_by+g_ls_sbw+1,false);CHECK(g_ls_scroll==std::max(0,s0-page));}
+        // the thumb: the pointer's move over the track's free room moves the content in proportion, held at the ends
+        g_ls_scroll=0;LSDrawBody();int room=g_ls_bh-2*g_ls_sbw-g_ls_th,ty=g_ls_by+g_ls_ty+g_ls_th/2;
+        CHECK(room>0);
+        HandlePointer(bx,ty,true);CHECK(g_ls_spress==3 && g_ls_scroll==0);
+        HandlePointer(bx-40,ty+room/2,true);CHECK(std::abs(g_ls_scroll-(int)std::lround((double)(room/2)*most/room))<=1);   // off the bar sideways: still dragging
+        HandlePointer(bx,ty+room*3,true);CHECK(g_ls_scroll==most);
+        HandlePointer(bx,ty-room*3,true);CHECK(g_ls_scroll==0);
+        HandlePointer(bx,ty+room,false);CHECK(g_ls_spress==0 && g_ls_scroll==0 && g_ls_open);
+        // a drag begun part way down starts from there
+        g_ls_scroll=2*row;LSDrawBody();ty=g_ls_by+g_ls_ty+g_ls_th/2;
+        HandlePointer(bx,ty,true);CHECK(g_ls_spress==3);HandlePointer(bx,ty,true);CHECK(g_ls_scroll==2*row);
+        HandlePointer(bx,ty+10,true);CHECK(std::abs(g_ls_scroll-2*row-(int)std::lround(10.0*most/room))<=1);
+        HandlePointer(bx,ty+10,false);g_ls_scroll=0;LSDrawBody();
+        // a click on the bar with no press before it (as a terminal may send) steps it; after a press, the press acted alone
+        g_fake_ticks+=5000;LSBodyClick(bx,bot);CHECK(g_ls_scroll==row);
+        g_fake_ticks+=600;HandlePointer(bx,bot,true);HandlePointer(bx,bot,false);LSBodyClick(bx,bot);CHECK(g_ls_scroll==2*row);
+        // ... and a click that comes before its press: the press does not step again
+        g_fake_ticks+=5000;LSBodyClick(bx,bot);CHECK(g_ls_scroll==3*row);g_fake_ticks+=100;HandlePointer(bx,bot,true);HandlePointer(bx,bot,false);CHECK(g_ls_scroll==3*row);
+        g_fake_ticks+=600;HandlePointer(bx,bot,true);HandlePointer(bx,bot,false);CHECK(g_ls_scroll==4*row);
+        g_ls_scroll=2*row;
+        {int n0=g_nav_calls;LSBodyClick(bx,g_ls_by+g_ls_ty+g_ls_th/2);CHECK(g_nav_calls==n0 && g_ls_scroll==2*row);}   // the thumb finds no candle
+        // the thumb sits at the top at the start, and meets the bottom arrow at the end
+        g_ls_scroll=0;LSDrawBody();CHECK(g_ls_ty==g_ls_sbw);
+        g_ls_scroll=most;LSDrawBody();CHECK(g_ls_ty+g_ls_th==g_ls_bh-g_ls_sbw && LSBarPart(bx,bot-g_ls_sbw)==3 && LSBarPart(bx,g_ls_by+g_ls_ty-1)==-2);
+        // all in view: the bar has nothing to do
+        {int keep=g_ls_content;g_ls_content=g_ls_bh-5;CHECK(LSBarPart(bx,bot)==0 && LSBarPart(bx,top)==0);g_ls_content=keep;}
+        g_ls_scroll=0;LSDrawBody();}
+       // 1.72.01: A- / A+ step the text (saved for the workspace); the window grows with it as far as the chart allows
+       {LSClick("TxUp");CHECK(g_lscfg.text_pt==11 && LSNear(g_ls_k,11.0/9) && g_ls_pw==674);
+        FPLSConfig chk;LSDefaults(chk);CHECK(LSReadFile(g_lsstore,chk) && chk.text_pt==11);
+        g_ui_dirty=true;BuildUI();CHECK(g_reg[RegFind(UIS("S.Close"))].x==g_panel_x+U(644) && g_ls_bw==U(658) && LSU(19)==23 && g_ls_cw==LSU(524));
+        for(int i=0;i<12;i++)LSClick("TxUp");
+        CHECK(g_lscfg.text_pt==20);
+        // 20 pt wants 1198 px: this chart (1000) has 982 to its right edge, so the text gives way to fit
+        g_ui_dirty=true;BuildUI();CHECK(g_ls_pw==982 && LSNear(g_ls_k,948.0/524) && g_ls_font==163 && g_ls_cw==LSU(524));
+        for(int i=0;i<12;i++)LSClick("TxDn");
+        CHECK(g_lscfg.text_pt==8);
+        g_lscfg.text_pt=10;LSSave();
+        // a screen at 150%: the same 10 pt is 1.5 times the pixels, and so is the layout
+        g_fake_dpi=144;LSMeasure();CHECK(LSNear(g_ls_k,15.0/9) && g_ls_pw==907);
+        g_fake_measure=false;LSMeasure();CHECK(LSNear(g_ls_k,10.0/9) && g_ls_pw==616);   // a terminal that cannot measure: by the size alone
+        g_fake_measure=true;g_fake_dpi=96;
+        // a chart narrower than the window: it keeps its narrowest, and the text gives way
+        {int w=g_width;g_width=500;LSMeasure();CHECK(g_ls_pw==540 && LSNear(g_ls_k,506.0/524) && g_ls_font==87);g_width=w;}
+        // the panel's scale (InpUIScale) scales the points as it does the labels'
+        {double sc=g_scale;g_scale=1.5;LSMeasure();CHECK(g_ls_font==150 && LSNear(g_ls_k,10.0/9));g_scale=sc;}
+        g_ui_dirty=true;BuildUI();CHECK(g_ls_pw==616);}
+       // 1.72.01: with no band, a rejection that reached the line and no further has nothing to risk: away / risk
+       // leaves it out (1.72 would show 0.0R); half a pip through, 25 pips away is 50R
+       {static FPLSSlot keep;keep=g_ls_slot[0];int tab=g_ls_tab;FPLSConfig z;LSDefaults(z);
+        LSMake(g_ls_slot[0],{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.1000,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+        LSAnalyse(g_ls_slot[0],1.1,1.1,LSPip(),z,true);
+        g_ls_tab=4;g_ls_scroll=0;g_body_texts.clear();g_rec_body=true;LSDrawBody();
+        for(int y=g_ls_bh;y<g_ls_content;y+=g_ls_bh){g_ls_scroll=y;LSDrawBody();}
+        g_rec_body=false;
+        CHECK(g_ls_slot[0].ntest==1 && LSNear(g_ls_slot[0].t[0].risk,0) && BodySaid("away / risk, median") && BodySaid("touch") && !BodySaid("0.0R"));
+        LSMake(g_ls_slot[0],{{1.0990,1.1000,1.0985,1.0988},{1.0988,1.0992,1.0980,1.0985},{1.0985,1.10005,1.0984,1.0990},{1.0990,1.0992,1.0975,1.0978}},z);
+        LSAnalyse(g_ls_slot[0],1.1,1.1,LSPip(),z,true);
+        g_ls_scroll=0;g_body_texts.clear();g_rec_body=true;LSDrawBody();
+        for(int y=g_ls_bh;y<g_ls_content;y+=g_ls_bh){g_ls_scroll=y;LSDrawBody();}
+        g_rec_body=false;
+        {int n50=0;for(auto& x:g_body_texts)if(x=="50.0R")n50++;CHECK(BodySaid("sweep") && n50>=4);}   // the figure, the All and Bearish columns, its row (drawn on each page it shows on)
+        g_ls_slot[0]=keep;g_ls_tab=tab;g_ls_scroll=0;g_ls_body_dirty=true;LSDrawBody();}
        // settings: a step up widens the band, saved for the workspace; the decision distance never sits inside the band
        g_disk.erase(g_lsstore);LSClick("Up_band");CHECK(LSNear(g_lscfg.band_pips,1.5) && LSNear(g_lscfg.decide_pips,2) && g_disk.count(g_lsstore)==1);
        LSClick("Up_band");LSClick("Up_band");CHECK(LSNear(g_lscfg.band_pips,3) && LSNear(g_lscfg.decide_pips,3));
@@ -3742,7 +3901,7 @@ int main()
      g_pact.enabled=false;g_zact.enabled=false;g_count=1;MakeFib(g_sets[0],780,"HOD Mon",true,PERIOD_M15);
      long origin=0;for(auto& r:g_bars)if(r.high==1.08500){origin=r.time;break;}
      g_sets[0].pa=1.085;g_sets[0].pb=1.085;g_sets[0].left=(datetime)origin;g_sets[0].right=g_test_now;g_sets[0].ray_right=true;g_sets[0].count=1;g_sets[0].levels[0].value=0;
-     LSDefaults(g_lscfg);g_lscfg.labels=true;g_ls_read=PERIOD_CURRENT;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+     LSDefaults172(g_lscfg);g_lscfg.labels=true;g_ls_read=PERIOD_CURRENT;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
      for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
      CHECK(g_lss_done && g_lsq_n==1 && g_lss_n==2 && g_lss_tf[0]==PERIOD_M15 && g_lss_tf[1]==PERIOD_H4);
      CHECK(g_lss_total[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_held[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_total[LSStudyIndex(2,1)]==6 && g_lss_held[LSStudyIndex(2,1)]==5);
@@ -3784,7 +3943,7 @@ int main()
      CHECK(has && FPSPartName("stats")=="Stats" && FPSPartsText(false,false,false,false,0,true)=="Stats");
      CHECK(FPSExport()>0);g_lscfg.swing=1;LSSave();
      g_share_parts=FPS_STATS;CHECK(FPSImport() && g_lscfg.swing==4 && g_share_msg.find("Imported Stats.")==0);
-     g_share_parts=31;LSDefaults(g_lscfg);}
+     g_share_parts=31;LSDefaults172(g_lscfg);}
     g_chart.clear();g_fake_visible_bars=0;g_autoscroll=true;g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;g_tf_real=false;
    }
 
