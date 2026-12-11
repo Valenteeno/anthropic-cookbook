@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_22.mq5 (1.72.01), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_23.mq5 (1.72.02), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -38,6 +38,9 @@ static std::vector<string> g_body_texts;static bool g_rec_body=false;
 void CCanvas::TextOut(int x,int y,const string& t,uint,uint)
   {if(g_rec && this==&g_line_canvas)g_texts_out.push_back({x,y,t});if(g_rec_body && this==&g_ls_body)g_body_texts.push_back(t);}
 static bool BodySaid(const string& t){for(auto& x:g_body_texts)if(x.find(t)!=string::npos)return true;return false;}
+// A hover info's lines: one exactly so, or one that starts so (1.72.02).
+static bool TipHas(MQLArr<string>& v,const string& t){for(auto& x:v.v)if(x==t)return true;return false;}
+static bool TipStarts(MQLArr<string>& v,const string& t){for(auto& x:v.v)if(x.rfind(t,0)==0)return true;return false;}
 // 1.72's defaults: the touch band from 1 pip (10% of ATR). The tests written for 1.72 keep them.
 static void LSDefaults172(FPLSConfig& c){LSDefaults(c);c.band_pips=1;c.band_atr=10;}
 // A settings file as 1.72 wrote it (schema 1: no text size).
@@ -3845,6 +3848,14 @@ int main()
      bool lab=false;for(auto& t:g_texts_out)if(t.t.find("LNH")==0 && t.t.find(ch)!=string::npos)lab=true;
      CHECK(lab);
      g_lscfg.labels=false;CHECK(LSLabelChance(0,g_pocc[o2].uid,g_pocc[o2].key,0)=="");
+     // 1.72.02: its hover info has it whether or not the labels do (the study runs for hover info alone); a
+     // session's range box is no line, so it has none
+     {MQLArr<string> tl;color ac=clrNONE;PPTip(o2,0,tl,ac);
+      CHECK(!g_ls_open && LSStudyWanted() && TipHas(tl,"Hold\t"+ch.substr(1)+" next test"));
+      PPTip(o2,3,tl,ac);CHECK(tl.v.size()>2 && !TipStarts(tl,"Hold"));
+      bool f=InpHoverFibInfo,z=g_zact.enabled;InpHoverFibInfo=false;g_zact.enabled=false;
+      CHECK(g_pact.enabled && g_pact.hover && LSStudyWanted());g_pact.hover=false;CHECK(!LSStudyWanted());   // no hover info, no labels, no window: no study
+      g_pact.hover=true;InpHoverFibInfo=f;g_zact.enabled=z;}
      // an opening range gap (ORG) row: its zone once, whatever lines it draws
      {int org=FindRow(g_pact,"ORG");g_pact.rows[org].enabled=true;g_pocc_dirty=true;for(int f=0;f<40;f++){g_dirty=true;Render();}
       MQLArr<FPLSLine> q;int n=LSGather(q),zones=0,org_lines=0,occs=0;
@@ -3866,6 +3877,12 @@ int main()
      CHECK(g_texts[UIS("S.Title")].find("Stats: Stats fib 50%")==0 || g_ls_line.name=="Stats fib 50%");
      LSClose();
      g_sets[0].ray_right=true;FPLSLine L;CHECK(LSLineOfFib(0,1,L) && L.end==0);g_sets[0].ray_right=false;
+     // 1.72.02: the hover info of its 50% level has that level's chance (the labels off)
+     {g_lscfg.labels=false;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+      for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+      g_lscfg.labels=true;string fch=LSLabelChance(2,779,(long)MathRound(g_sets[0].levels[1].value*1000000),1);g_lscfg.labels=false;
+      MQLArr<string> tl;color ac=clrNONE;FibTip(g_sets[0],1,tl,ac);
+      CHECK(g_lss_done && StringLen(fch)>=3 && TipHas(tl,"Hold\t"+fch.substr(1)+" next test"));}
      {g_selected=0;g_fsel_uid=779;g_fsel_level=1;LSOpen();
       CHECK(g_ls_open && g_ls_slot[0].last>0 && g_ls_slot[0].r[g_ls_slot[0].last-1].time<SV(2026,11,17,13,0) && g_ls_slot[0].r[g_ls_slot[0].last-1].time==SV(2026,11,17,12,0));
       g_sets[0].ray_left=true;LSCompute();CHECK(g_ls_line.back && g_ls_slot[0].o==0 && g_ls_slot[0].r[0].time<SV(2026,11,17,9,0));
@@ -3891,6 +3908,14 @@ int main()
         {FPLSLine q;g_zact.zones[lz].open_line=1;CHECK(LSLineOfZone(oc,3,q) && q.end==g_zocc[oc].te && q.extreme==0 && LSNear(q.lo,g_zocc[oc].op));
          g_zact.zones[lz].open_line=2;CHECK(LSLineOfZone(oc,3,q) && q.end==ZoneDayEnd(oc));g_zact.zones[lz].open_line=0;CHECK(!LSLineOfZone(oc,3,q));}
         LSClose();
+        // 1.72.02: its hover info has its hold chance, as its label would (the labels off: hover info alone runs the study)
+        {g_lscfg.labels=false;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+         for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+         g_lscfg.labels=true;string zch=LSLabelChance(1,g_zact.zones[lz].uid,(long)g_zocc[oc].day,0);g_lscfg.labels=false;
+         MQLArr<string> tl;color ac=clrNONE;ZoneTip(oc,1,tl,ac);
+         CHECK(g_lss_done && StringLen(zch)>=3 && TipHas(tl,"Hold\t"+zch.substr(1)+" next test") && tl.v[3]=="Hold\t"+zch.substr(1)+" next test");
+         bool f=InpHoverFibInfo;InpHoverFibInfo=false;CHECK(!g_pact.enabled && g_zact.hover && LSStudyWanted());
+         g_zact.hover=false;CHECK(!LSStudyWanted());g_zact.hover=true;InpHoverFibInfo=f;}
        }
      g_zact.enabled=false;g_zcfg.enabled=false;g_zocc_n=0;}
     // ---- the study's arithmetic on the prototype's sample: the HOD Mon line (1.08500) as a line drawn, M15 chart.
@@ -3902,7 +3927,13 @@ int main()
      long origin=0;for(auto& r:g_bars)if(r.high==1.08500){origin=r.time;break;}
      g_sets[0].pa=1.085;g_sets[0].pb=1.085;g_sets[0].left=(datetime)origin;g_sets[0].right=g_test_now;g_sets[0].ray_right=true;g_sets[0].count=1;g_sets[0].levels[0].value=0;
      LSDefaults172(g_lscfg);g_lscfg.labels=true;g_ls_read=PERIOD_CURRENT;g_lss_key=0;g_lss_done=false;g_lss_busy=false;
+     // 1.72.02: until the study's first reading ends, the level's hover info says its chance is coming
+     {CHECK(LSStudyStart(ZoneNow()) && g_lss_busy && !LSStudyReady());MQLArr<string> tl;color ac=clrNONE;FibTip(g_sets[0],0,tl,ac);
+      CHECK(TipHas(tl,"Hold\tstudy still reading") && LSTipHold(LSKeyOf(2,781,0,0))=="");   // ... for the lines it reads
+      g_lscfg.labels=false;CHECK(!g_ls_open && LSStudyWanted());InpHoverFibInfo=false;CHECK(!LSStudyWanted());InpHoverFibInfo=true;g_lscfg.labels=true;}
+     g_hover_pending=false;
      for(int f=0;f<30 && !g_lss_done;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
+     CHECK(g_hover_pending);   // a hover info showing a line asks for its chance again
      CHECK(g_lss_done && g_lsq_n==1 && g_lss_n==2 && g_lss_tf[0]==PERIOD_M15 && g_lss_tf[1]==PERIOD_H4);
      CHECK(g_lss_total[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_held[LSStudyIndex(2,FPLS_SLOTS)]==1 && g_lss_total[LSStudyIndex(2,1)]==6 && g_lss_held[LSStudyIndex(2,1)]==5);
      CHECK(g_lss_total[LSStudyIndex(2,0)]==0 && g_lss_total[LSStudyIndex(3,1)]==6 && g_lss_total[LSStudyIndex(0,1)]==0);
@@ -3910,6 +3941,10 @@ int main()
      CHECK(j>=0 && LSNear(g_lsh_hw[j],11) && LSNear(g_lsh_w[j],13) && g_lsh_group[j]==1 && g_lsh_family[j]==2);
      double want=(5*(6.0/8)+11)/18;
      CHECK(LSNear(LSChanceOfKey(key),want) && LSLabelChance(2,780,0,0)==" 82%");
+     {MQLArr<string> tl;color ac=clrNONE;FibTip(g_sets[0],0,tl,ac);CHECK(tl.v.size()>3 && tl.v[2].rfind("Price\t",0)==0 && tl.v[3]=="Hold\t82% next test");   // after its price
+      g_sets[0].description="d";g_sets[0].levels[0].description="x";g_sets[0].used=true;FibTip(g_sets[0],0,tl,ac);   // every line it can have
+      CHECK(tl.v.size()==8 && tl.v[5]=="Hold\t82% next test" && tl.v[7]=="Status\tUsed");
+      g_sets[0].description="";g_sets[0].levels[0].description=FP_DEFAULT_TEXT;g_sets[0].used=false;}
      // a refresh with the same settings keeps the chances on the labels while it reads, then serves its own
      {CHECK(LSStudyStart(ZoneNow()) && g_lss_busy && LSStudyReady() && LSLabelChance(2,780,0,0)==" 82%" && g_lss_total[LSStudyIndex(2,1)]==6);
       for(int f=0;f<30 && g_lss_busy;f++){g_fake_ticks+=400;LSStudyTick(g_fake_ticks);}
@@ -3945,6 +3980,97 @@ int main()
      g_share_parts=FPS_STATS;CHECK(FPSImport() && g_lscfg.swing==4 && g_share_msg.find("Imported Stats.")==0);
      g_share_parts=31;LSDefaults172(g_lscfg);}
     g_chart.clear();g_fake_visible_bars=0;g_autoscroll=true;g_pact.enabled=false;g_pcfg.enabled=false;g_pocc_n=0;g_tf_real=false;
+   }
+
+   // ==== 1.72.02: a day's and a week's profile in the candle hover info, on D1 and W1 charts. A broker on New York
+   // + 7 h: each daily candle runs 17:00 to 17:00 New York.
+   {
+    int was=_Period;std::vector<MqlRates> keep_bars=g_bars;
+    g_tf_real=true;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();g_m1_from=0;g_m5_from=0;g_ct_day=0;
+    string ar=" "+Glyph(0x2192)+" ",sp=" "+Glyph(0x203A)+" ",dt=" "+Glyph(0xB7)+" ";
+    // the parts of a trading day (New York time): Asia from the open, Asia and London 03:00-04:00, London, London and
+    // New York 08:00-12:00, New York to the close; 17:00-19:00 is Asia at a day's start and New York at its end
+    {datetime op=SV(2026,11,23,17,0);
+     int at[][3]={{2,59,0},{3,0,1},{3,59,1},{4,0,2},{7,59,2},{8,0,3},{11,59,3},{12,0,4},{16,59,4}};
+     for(auto& q:at)CHECK(CTPart(SV(2026,11,24,q[0],q[1]),op)==q[2]);
+     CHECK(CTPart(SV(2026,11,23,17,0),op)==0 && CTPart(SV(2026,11,23,17,30),op)==0 && CTPart(SV(2026,11,23,18,59),op)==0 && CTPart(SV(2026,11,23,19,0),op)==0 && CTPart(SV(2026,11,23,23,59),op)==0 && CTPart(SV(2026,11,24,0,0),op)==0);
+     CHECK(CTPart(SV(2026,11,24,17,30),SV(2026,11,23,19,0))==4 && CTPart(SV(2026,11,24,18,59),SV(2026,11,23,19,0))==4);   // a day opening at 19:00 (a broker on GMT): its end is New York's
+     CHECK(CTPartName(0)=="Asia" && CTPartName(1)=="As/Ldn" && CTPartName(2)=="Ldn" && CTPartName(3)=="Ldn/NY" && CTPartName(4)=="NY");}
+    // a week of minutes, Sunday 18:00 to Friday 17:00 New York, flat at 1.1 (high 1.1001, low 1.0999)
+    auto Week=[&](){g_bars.clear();
+      for(long ny=NY(2026,11,22,18,0);ny<NY(2026,11,27,17,0);ny+=60)
+        {long day=FPFloorDiv(ny,86400);int mins=(int)((ny-day*86400)/60);if(mins>=1020 && mins<1080)continue;
+         MqlRates r{};r.time=(datetime)FPNYToServer(ny,1,2);r.open=1.1;r.close=1.1;r.high=1.1001;r.low=1.0999;g_bars.push_back(r);}};
+    auto Chart=[&](){MQLArr<MqlRates> d;CopyRates(_Symbol,PERIOD_D1,(datetime)0,(datetime)4000000000LL,d);g_chart.assign(d.v.rbegin(),d.v.rend());};
+    auto Tip=[&](int shift){MQLArr<string> tl;color ac=clrNONE;CandleTip(shift,tl,ac);return tl.v;};
+    Week();
+    PPSetBar(2026,11,23,20,0,1.1,1.1010,1.0999,1.1);     // Tuesday: Asia's high
+    PPSetBar(2026,11,23,22,0,1.1,1.1001,1.0990,1.1);     // ... and low
+    PPSetBar(2026,11,24,5,12,1.1,1.1001,1.0970,1.1);     // London takes the low: the low of the day
+    PPSetBar(2026,11,24,10,15,1.1,1.1050,1.0999,1.1);    // London and New York take the high: the high of the day
+    PPSetBar(2026,11,24,21,0,1.1,1.1040,1.0999,1.1);     // Wednesday: the high in Asia
+    PPSetBar(2026,11,25,14,0,1.1,1.1001,1.0950,1.1);     // ... the low in New York, and lower still
+    PPSetBar(2026,11,25,15,0,1.1,1.1001,1.0945,1.1);
+    PPSetBar(2026,11,27,13,0,1.1,1.1030,1.0999,1.1);     // Friday: New York takes the high, then the low
+    PPSetBar(2026,11,27,15,0,1.1,1.1001,1.0980,1.1);
+    _Period=PERIOD_D1;g_tf=TFIndex(PERIOD_D1);Chart();
+    CHECK(g_chart.size()==5 && g_chart[3].time==SV(2026,11,23,17,0) && LSNear(g_chart[3].high,1.1050) && LSNear(g_chart[3].low,1.0970));
+    {auto t=Tip(3);
+     CHECK(t.size()==9 && t[0]=="Tue "+TimeToString(g_chart[3].time,TIME_DATE) && t[1]=="EURUSD  D1" && t[6].rfind("Range\t",0)==0);
+     CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
+    {auto t=Tip(2);CHECK(t[0].rfind("Wed ",0)==0 && t[7]=="Profile\tAsia HOD 21:00"+ar+"NY LOD 15:00" && t[8]=="Path\tAsia"+sp+"NY LL");}
+    {auto t=Tip(0);CHECK(t[0].rfind("Fri ",0)==0 && t[7]=="Profile\tNY HOD 13:00"+ar+"NY LOD 15:00" && t[8]=="Path\tAsia"+sp+"NY HH LL");}
+    {auto t=Tip(1);CHECK(t[7]=="Profile\tAsia HOD+LOD 18:00" && t[8]=="Path\tAsia");}   // Thursday: flat, both at its first minute
+    // the low in the Asia and London overlap (worked out again at once: the day's low moved)
+    Tip(3);PPSetBar(2026,11,24,3,30,1.1,1.1001,1.0960,1.1);Chart();
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tAs/Ldn LOD 03:30"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"As/Ldn LL"+sp+"Ldn/NY HH");}
+    PPSetBar(2026,11,24,3,30,1.1,1.1001,1.0999,1.1);Chart();
+    // one candle takes both: the low first when it closed up, the high first when it closed down
+    PPSetBar(2026,11,23,6,0,1.0980,1.1030,1.0970,1.1020);Chart();
+    {auto t=Tip(4);CHECK(t[0].rfind("Mon ",0)==0 && t[7]=="Profile\tLdn HOD+LOD 06:00" && t[8]=="Path\tAsia"+sp+"Ldn LL HH");}
+    PPSetBar(2026,11,23,6,0,1.1020,1.1030,1.0970,1.0980);Chart();
+    {auto t=Tip(4);CHECK(t[8]=="Path\tAsia"+sp+"Ldn LL HH");}   // the same day's high and low: kept for a second
+    g_fake_ticks+=1000;
+    {auto t=Tip(4);CHECK(t[8]=="Path\tAsia"+sp+"Ldn HH LL");}
+    // no minutes that far back: 5-minute candles (the same times); nor those: 15-minute ones, and it says so
+    g_m1_from=SV(2026,11,25,17,0);g_ct_day=0;
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:10"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
+    g_m5_from=SV(2026,11,25,17,0);g_ct_day=0;
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:00"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH  (M15)");}
+    g_m1_from=0;g_m5_from=0;
+    // candles that don't make the day's high and low (even by a few points): no profile
+    {g_chart[3].high=1.2;auto t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
+     g_chart[3].high=1.1050+5*_Point;t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
+     g_chart[3].high=1.1050+2*_Point;t=Tip(3);CHECK(t.size()==9 && t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15");Chart();}
+    // other timeframes keep their candle info as it was
+    {_Period=PERIOD_H1;g_tf=TFIndex(PERIOD_H1);auto t=Tip(3);CHECK(t.size()==7 && t[0]==TimeToString(g_chart[3].time,TIME_DATE|TIME_MINUTES) && t[1]=="EURUSD  H1");}
+    // ---- the week: Mon up, Tue up, Wed down (the week's low), Thu up (the week's high), Fri down
+    Week();
+    auto Day=[&](int d,double o,double h,double l,double c,int hh,int lh)   // New York date d (its 17:00 close): open, high at hh:00, low at lh:00, close
+      {PPSetBar(2026,11,d-1,18,0,o,std::max(o,1.1001),std::min(o,1.0999),1.1);PPSetBar(2026,11,d,16,59,1.1,std::max(c,1.1001),std::min(c,1.0999),c);
+       PPSetBar(2026,11,d,hh,0,1.1,h,1.0999,1.1);PPSetBar(2026,11,d,lh,0,1.1,1.1001,l,1.1);};
+    Day(23,1.1000,1.1040,1.0960,1.1020,2,9);Day(24,1.1020,1.1060,1.0990,1.1050,3,10);Day(25,1.1050,1.1055,1.0940,1.0980,4,11);
+    Day(26,1.0980,1.1100,1.0970,1.1090,5,12);Day(27,1.1090,1.1095,1.0975,1.1010,6,13);
+    _Period=PERIOD_W1;g_tf=TFIndex(PERIOD_W1);
+    {MqlRates w{};w.time=SV(2026,11,21,17,0);w.open=1.1;w.high=1.11;w.low=1.094;w.close=1.101;g_chart.assign(1,w);}   // its candle: Sunday 00:00 server
+    {auto t=Tip(0);
+     CHECK(t.size()==11 && t[0]=="Week of "+TimeToString(SV(2026,11,22,17,0),TIME_DATE) && t[1]=="EURUSD  W1");
+     // Thursday's low: Friday stayed above it; every other daily high and low a later day took (the week's own and
+     // Friday's not counted)
+     CHECK(t[7]=="Week\tWed LOW"+ar+"Thu HOW" && t[8]=="Unswept\tThu L" && t[9]=="Closes\t3 up"+dt+"2 down" && t[10]=="Longest\t2 up"+dt+"1 down");}
+    // all eleven lines are shown: the hover info is drawn tall enough (1.72.01 cut it off after about nine)
+    {MQLArr<string> tl;color ac=clrNONE;CandleTip(0,tl,ac);HideTip();ShowTip(100,100,tl,ac);CHECK(g_tip_visible && g_tip_h==2*U(7)+11*(14+U(2)));HideTip();}
+    // one day makes both; Thursday's high left too
+    PPSetBar(2026,11,25,4,0,1.1,1.1200,1.0999,1.1);
+    {auto t=Tip(0);CHECK(t[7]=="Week\tWed HOW+LOW" && t[8]=="Unswept\tThu H L");}
+    PPSetBar(2026,11,25,4,0,1.1,1.1055,1.0999,1.1);
+    // Friday reaching Thursday's low without trading through it leaves it
+    PPSetBar(2026,11,27,13,0,1.1,1.1001,1.0970,1.1);
+    {auto t=Tip(0);CHECK(t[8]=="Unswept\tThu L");}
+    // Friday takes Thursday's low: none left; Friday closing where it opened
+    PPSetBar(2026,11,27,13,0,1.1,1.1001,1.0965,1.1);PPSetBar(2026,11,27,16,59,1.1,1.1090,1.0999,1.1090);
+    {auto t=Tip(0);CHECK(t[8]=="Unswept\tnone" && t[9]=="Closes\t3 up"+dt+"1 down"+dt+"1 flat" && t[10]=="Longest\t2 up"+dt+"1 down");}
+    _Period=was;g_tf=TFIndex(PERIOD_H1);g_bars=keep_bars;g_chart.clear();g_tf_real=false;g_ct_day=0;
    }
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);

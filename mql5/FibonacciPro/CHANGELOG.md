@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.72.01 | `Fibonacci_Pro_22.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72 with larger Stats text you can size (A- / A+), a scroll bar in the Stats window, and the touch band starting at 0. The calibration script is unchanged (1.66). |
+| 1.72.02 | `Fibonacci_Pro_23.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72.01 with each line's hold chance in its hover info, and a day's and a week's profile in the candle hover info on D1 and W1 charts. The calibration script is unchanged (1.66). |
+| 1.72.01 | `Fibonacci_Pro_22.mq5` | Kept unchanged. Commit `3aaaf13`. 1.72 with larger Stats text you can size (A- / A+), a scroll bar in the Stats window, and the touch band starting at 0. |
 | 1.72 | `Fibonacci_Pro_21.mq5` | Kept unchanged. Commit `5da7418`. 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. |
 | 1.71.03 | `Fibonacci_Pro_20.mq5` | Kept unchanged. Commit `673780a`. 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. |
 | 1.71.02 | `Fibonacci_Pro_19.mq5` | Kept unchanged. Commit `f994292`. 1.71.01 with taken price point lines cast forward or kept until the look back drops them, zone lines kept until the look back drops them, and zone takes looked for over a zone's whole life. |
@@ -42,6 +43,32 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - 1.71.03 saves its settings as 1.71.02 does; 1.71.02 reads them unless a price point row of type Candle draws more than its open.
 - 1.72 saves every file as 1.71.03 does, plus a Stats settings file that older versions don't open. Their Share skips its Stats part.
 - Stats settings saved by 1.72.01 can't be read by 1.72, which falls back to its backup or its defaults (details under 1.72.01). Every other file is as 1.72 saves it.
+- 1.72.02 saves every file as 1.72.01 does.
+
+## 1.72.02
+
+The toolbar shows 1.72.02; the indicator's properties in MetaTrader show 1.72.
+
+**Hold % in the hover info of lines.** Price point lines and zones, zone lines, Fib levels and lines you drew show a **Hold** line under their price (a zone's under its size): the chance their next test holds, as Stats works it out ("Hold  72% next test"). It is the number the labels show when Hold % on line labels is on.
+- The Stats study now runs whenever lines show hover info. Before, it ran only while the Stats window was open or Hold % on line labels was on. It reads every line in the background, in small slices, and again every five minutes.
+- Until its first reading is done, a line it reads shows "Hold  study still reading".
+
+**Daily candles (D1 chart).** The hover info starts with the day of the week ("Tue 2026.12.08") and adds two lines:
+- **Profile:** which part of the day made its low and its high, with the New York time, in the order they formed: "Ldn LOD 05:12 → Ldn/NY HOD 10:15".
+- **Path:** how the day unfolded: the part it opened in, then each part that took the day's low (LL) or high (HH) as it stood then: "Asia › Ldn LL › Ldn/NY HH".
+- The parts, New York time: **Asia** from the day's open to 03:00, **As/Ldn** 03:00-04:00 (both open), **Ldn** 04:00-08:00, **Ldn/NY** 08:00-12:00 (both open), **NY** 12:00 to the close. On brokers whose day opens at 19:00 or 20:00 New York (brokers on GMT), the hours after 17:00 at the end of a day count as NY.
+- One candle that made both the high and the low: "Ldn HOD+LOD 06:00". In the Path, both on one candle read low first when it closed up, high first when it closed down.
+- Worked out from the day's minutes. Where the terminal has none that far back, from its 5, 15, 30 or 60-minute candles, the first whose high and low are the day's; from 15 minutes up the Path says which ("(M15)"), and the times are those candles' starts. With none of them: "Profile  no intraday candles".
+
+**Weekly candles (W1 chart).** The hover info starts "Week of 2026.12.07" (its Monday) and adds four lines:
+- **Week:** the days that made the week's low and high, in the order they formed: "Wed LOW → Thu HOW"; "Wed HOW+LOW" when one day made both.
+- **Unswept:** the daily highs (H) and lows (L) that no later day of that week traded through: "Thu L", or "none". The week's own high and low are left out (Week names them), and so are the last day's (no day came after it). A later day that only reached a level, without trading through it, leaves it unswept.
+- **Closes:** how many days closed up and how many down (and flat, when any): "3 up · 2 down".
+- **Longest:** the longest run of up days and of down days: "2 up · 1 down".
+
+**Hover info no longer cut off.** It was drawn at most about nine lines tall, so longer hover info (lines drawn on one another, listed together) lost its last lines. It now has room for about 28.
+
+**Files:** unchanged; 1.72.01 opens everything 1.72.02 saves.
 
 ## 1.72.01
 
