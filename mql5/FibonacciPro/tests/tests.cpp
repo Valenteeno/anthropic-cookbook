@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_23.mq5 (1.72.02), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_24.mq5 (1.72.03), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -3985,17 +3985,59 @@ int main()
    // ==== 1.72.02: a day's and a week's profile in the candle hover info, on D1 and W1 charts. A broker on New York
    // + 7 h: each daily candle runs 17:00 to 17:00 New York.
    {
-    int was=_Period;std::vector<MqlRates> keep_bars=g_bars;
+    int was=_Period;std::vector<MqlRates> keep_bars=g_bars;FPZoneConfig keep_zones=g_zact;
+    FPZoneDefaults(g_zact,false);   // the Sessions zones as they start: Asian 19:00-04:00, London 03:00-12:00, New York 08:00-17:00
     g_tf_real=true;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();g_m1_from=0;g_m5_from=0;g_ct_day=0;
     string ar=" "+Glyph(0x2192)+" ",sp=" "+Glyph(0x203A)+" ",dt=" "+Glyph(0xB7)+" ";
-    // the parts of a trading day (New York time): Asia from the open, Asia and London 03:00-04:00, London, London and
-    // New York 08:00-12:00, New York to the close; 17:00-19:00 is Asia at a day's start and New York at its end
+    MQLArr<int> ss,se;FPSessionTimes(ss,se);FPZoneConfig edited;
+    CHECK(ss[0]==1140 && se[0]==240 && ss[1]==180 && se[1]==720 && ss[2]==480 && se[2]==1020);
+    // the parts of a trading day (New York time; 1 Asia, 2 London, 4 New York): Asia from the open, Asia and London
+    // 03:00-04:00, London, London and New York 08:00-12:00, New York to the close; 17:00-19:00 is Asia at a day's
+    // start and New York at its end
     {datetime op=SV(2026,11,23,17,0);
-     int at[][3]={{2,59,0},{3,0,1},{3,59,1},{4,0,2},{7,59,2},{8,0,3},{11,59,3},{12,0,4},{16,59,4}};
-     for(auto& q:at)CHECK(CTPart(SV(2026,11,24,q[0],q[1]),op)==q[2]);
-     CHECK(CTPart(SV(2026,11,23,17,0),op)==0 && CTPart(SV(2026,11,23,17,30),op)==0 && CTPart(SV(2026,11,23,18,59),op)==0 && CTPart(SV(2026,11,23,19,0),op)==0 && CTPart(SV(2026,11,23,23,59),op)==0 && CTPart(SV(2026,11,24,0,0),op)==0);
-     CHECK(CTPart(SV(2026,11,24,17,30),SV(2026,11,23,19,0))==4 && CTPart(SV(2026,11,24,18,59),SV(2026,11,23,19,0))==4);   // a day opening at 19:00 (a broker on GMT): its end is New York's
-     CHECK(CTPartName(0)=="Asia" && CTPartName(1)=="As/Ldn" && CTPartName(2)=="Ldn" && CTPartName(3)=="Ldn/NY" && CTPartName(4)=="NY");}
+     int at[][3]={{2,59,1},{3,0,3},{3,59,3},{4,0,2},{7,59,2},{8,0,6},{11,59,6},{12,0,4},{16,59,4}};
+     for(auto& q:at)CHECK(CTPart(SV(2026,11,24,q[0],q[1]),op,ss,se)==q[2]);
+     CHECK(CTPart(SV(2026,11,23,17,0),op,ss,se)==1 && CTPart(SV(2026,11,23,17,30),op,ss,se)==1 && CTPart(SV(2026,11,23,18,59),op,ss,se)==1 && CTPart(SV(2026,11,23,19,0),op,ss,se)==1 && CTPart(SV(2026,11,23,23,59),op,ss,se)==1 && CTPart(SV(2026,11,24,0,0),op,ss,se)==1);
+     CHECK(CTPart(SV(2026,11,24,17,30),SV(2026,11,23,19,0),ss,se)==4 && CTPart(SV(2026,11,24,18,59),SV(2026,11,23,19,0),ss,se)==4);   // a day opening at 19:00 (a broker on GMT): its end is New York's
+     CHECK(CTPartName(1,ss)=="Asia" && CTPartName(3,ss)=="As/Ldn" && CTPartName(2,ss)=="Ldn" && CTPartName(6,ss)=="Ldn/NY" && CTPartName(4,ss)=="NY" && CTPartName(7,ss)=="As/Ldn/NY" && CTPartName(5,ss)=="As/NY");}
+    // 1.72.03: the sessions are the Sessions zones' times, on or off: by name (Asian or Asia, London, New York or NY),
+    // in the Sessions group only; a session without its zone keeps its own times
+    {CHECK(FPSessionOfName("Asian")==0 && FPSessionOfName("  asia ")==0 && FPSessionOfName("LONDON")==1 && FPSessionOfName("New York Session")==2 && FPSessionOfName("NY")==2);
+     CHECK(FPSessionOfName("Asian Session")==0 && FPSessionOfName("asia session")==0 && FPSessionOfName("London session")==1 && FPSessionOfName("New York")==2 && FPSessionOfName("NY Session")==2);
+     CHECK(FPSessionOfName("London AM")==-1 && FPSessionOfName("New York PM")==-1 && FPSessionOfName("Asian KZ")==-1);
+     int as=FindZone(g_zact,"Asian"),lo=FindZone(g_zact,"London"),ny=FindZone(g_zact,"New York"),kz=FindZone(g_zact,"London KZ");
+     CHECK(as>=0 && lo>=0 && ny>=0 && kz>=0 && g_zact.zones[lo].group==0 && g_zact.zones[kz].group==1);
+     // London 02:00-05:00 and New York 07:00-10:00, both switched off, and the zones off altogether
+     g_zact.zones[lo].start=120;g_zact.zones[lo].end=300;g_zact.zones[lo].enabled=false;
+     g_zact.zones[ny].start=420;g_zact.zones[ny].end=600;g_zact.zones[ny].enabled=false;g_zact.enabled=false;g_zact.group_on[0]=false;
+     g_zact.zones[kz].name="London";g_zact.zones[kz].start=0;g_zact.zones[kz].end=60;   // a killzone named London: not a session
+     MQLArr<int> s,e;FPSessionTimes(s,e);
+     CHECK(s[0]==1140 && e[0]==240 && s[1]==120 && e[1]==300 && s[2]==420 && e[2]==600);
+     datetime op=SV(2026,11,23,17,0);
+     CHECK(CTPart(SV(2026,11,24,1,59),op,s,e)==1 && CTPart(SV(2026,11,24,2,0),op,s,e)==3 && CTPart(SV(2026,11,24,4,0),op,s,e)==2);
+     CHECK(CTPart(SV(2026,11,24,6,0),op,s,e)==2 && CTPart(SV(2026,11,24,7,0),op,s,e)==4 && CTPart(SV(2026,11,24,12,0),op,s,e)==4);   // between sessions: the last to open
+     // Stats: 02:30 is London now (it opened last and runs; 1.72's times made it Asia); between sessions, the last to
+     // open since 17:00: 06:30 London, 11:40 New York; 17:30 still Asia, the next to open
+     CHECK(LSSessionOfMinute(150)==1 && LSSessionOfMinute(390)==1 && LSSessionOfMinute(700)==2 && LSSessionOfMinute(1050)==0 && LSSessionOfMinute(1200)==0);
+     // a session whose zone is renamed keeps its own times
+     g_zact.zones[ny].name="NYC";FPSessionTimes(s,e);CHECK(s[2]==480 && e[2]==1020 && s[1]==120);
+     g_zact.zones[ny].name="New York";
+     g_zact.zones[as].name="Tokyo";FPSessionTimes(s,e);CHECK(s[0]==1140 && e[0]==240);g_zact.zones[as].name="Asian";
+     // two running: the one that opened last, whatever the order (New York 01:00-05:00 and London 02:00-06:00: London)
+     {int ns=g_zact.zones[ny].start,ne=g_zact.zones[ny].end,ls=g_zact.zones[lo].start,le=g_zact.zones[lo].end;
+      g_zact.zones[ny].start=60;g_zact.zones[ny].end=300;g_zact.zones[lo].start=120;g_zact.zones[lo].end=360;
+      CHECK(LSSessionOfMinute(180)==1 && LSSessionOfMinute(90)==2);
+      g_zact.zones[ny].start=ns;g_zact.zones[ny].end=ne;g_zact.zones[lo].start=ls;g_zact.zones[lo].end=le;}
+     // the first Sessions zone of a name counts (London AM renamed London, after it: not)
+     int am=FindZone(g_zact,"London AM");CHECK(am>lo && g_zact.zones[am].group==0);
+     g_zact.zones[am].name="London";FPSessionTimes(s,e);CHECK(s[1]==120 && e[1]==300);g_zact.zones[am].name="London AM";
+     // with London's session renamed, the killzone named London still isn't it: London keeps its own times
+     g_zact.zones[lo].name="London X";FPSessionTimes(s,e);CHECK(s[1]==180 && e[1]==720);g_zact.zones[lo].name="London";
+     // a session set to one time (start = end) is never open: 09:00 is London's alone
+     {MQLArr<int> s2,e2;FPSessionTimes(s2,e2);s2[0]=1140;e2[0]=240;s2[1]=180;e2[1]=720;s2[2]=480;e2[2]=480;
+      CHECK(CTPart(SV(2026,11,24,9,0),op,s2,e2)==2 && !FPSessionOpen(480,480,480) && FPSessionOpen(480,480,1020) && FPSessionOpen(100,1140,240) && !FPSessionOpen(240,1140,240));}
+     edited=g_zact;
+     FPZoneDefaults(g_zact,false);g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();CHECK(LSSessionOfMinute(150)==0);}
     // a week of minutes, Sunday 18:00 to Friday 17:00 New York, flat at 1.1 (high 1.1001, low 1.0999)
     auto Week=[&](){g_bars.clear();
       for(long ny=NY(2026,11,22,18,0);ny<NY(2026,11,27,17,0);ny+=60)
@@ -4042,6 +4084,12 @@ int main()
     {g_chart[3].high=1.2;auto t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
      g_chart[3].high=1.1050+5*_Point;t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
      g_chart[3].high=1.1050+2*_Point;t=Tip(3);CHECK(t.size()==9 && t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15");Chart();}
+    // 1.72.03: with London 02:00-05:00 and New York 07:00-10:00 in the Zones window, Tuesday's low formed after London
+    // closed (London's, the last to open) and its high after New York closed (New York's)
+    {Tip(3);g_zact=edited;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();   // worked out again at once: the times changed
+     auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"NY HH");
+     FPZoneDefaults(g_zact,false);g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+     t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15");}
     // other timeframes keep their candle info as it was
     {_Period=PERIOD_H1;g_tf=TFIndex(PERIOD_H1);auto t=Tip(3);CHECK(t.size()==7 && t[0]==TimeToString(g_chart[3].time,TIME_DATE|TIME_MINUTES) && t[1]=="EURUSD  H1");}
     // ---- the week: Mon up, Tue up, Wed down (the week's low), Thu up (the week's high), Fri down
@@ -4070,7 +4118,7 @@ int main()
     // Friday takes Thursday's low: none left; Friday closing where it opened
     PPSetBar(2026,11,27,13,0,1.1,1.1001,1.0965,1.1);PPSetBar(2026,11,27,16,59,1.1,1.1090,1.0999,1.1090);
     {auto t=Tip(0);CHECK(t[8]=="Unswept\tnone" && t[9]=="Closes\t3 up"+dt+"1 down"+dt+"1 flat" && t[10]=="Longest\t2 up"+dt+"1 down");}
-    _Period=was;g_tf=TFIndex(PERIOD_H1);g_bars=keep_bars;g_chart.clear();g_tf_real=false;g_ct_day=0;
+    _Period=was;g_tf=TFIndex(PERIOD_H1);g_bars=keep_bars;g_chart.clear();g_tf_real=false;g_ct_day=0;g_zact=keep_zones;ZoneResolveBroker();
    }
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);

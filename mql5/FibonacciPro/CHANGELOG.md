@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.72.02 | `Fibonacci_Pro_23.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72.01 with each line's hold chance in its hover info, and a day's and a week's profile in the candle hover info on D1 and W1 charts. The calibration script is unchanged (1.66). |
+| 1.72.03 | `Fibonacci_Pro_24.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72.02 with the session times of the day profile and of Stats taken from the Sessions zones (Asian, London, New York), on or off. The calibration script is unchanged (1.66). |
+| 1.72.02 | `Fibonacci_Pro_23.mq5` | Kept unchanged. Commit `7930a07`. 1.72.01 with each line's hold chance in its hover info, and a day's and a week's profile in the candle hover info on D1 and W1 charts. |
 | 1.72.01 | `Fibonacci_Pro_22.mq5` | Kept unchanged. Commit `3aaaf13`. 1.72 with larger Stats text you can size (A- / A+), a scroll bar in the Stats window, and the touch band starting at 0. |
 | 1.72 | `Fibonacci_Pro_21.mq5` | Kept unchanged. Commit `5da7418`. 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. |
 | 1.71.03 | `Fibonacci_Pro_20.mq5` | Kept unchanged. Commit `673780a`. 1.71.02 with single-time price point rows that can draw every part of their candle, and an Origin button that scrolls the chart to where a selected line formed. |
@@ -43,7 +44,20 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - 1.71.03 saves its settings as 1.71.02 does; 1.71.02 reads them unless a price point row of type Candle draws more than its open.
 - 1.72 saves every file as 1.71.03 does, plus a Stats settings file that older versions don't open. Their Share skips its Stats part.
 - Stats settings saved by 1.72.01 can't be read by 1.72, which falls back to its backup or its defaults (details under 1.72.01). Every other file is as 1.72 saves it.
-- 1.72.02 saves every file as 1.72.01 does.
+- 1.72.02 and 1.72.03 save every file as 1.72.01 does.
+
+## 1.72.03
+
+The toolbar shows 1.72.03; the indicator's properties in MetaTrader show 1.72.
+
+**Session times from the Zones window.** The day profile (D1 hover info) and Stats now take the times of Asia, London and New York from the Sessions zones named **Asian** (or Asia), **London** and **New York** (or NY), whether those zones are switched on or not, and whether Zones is on at all. Change a session's start or end in the Zones window (Sessions) and both follow, while you edit too.
+- To start with the times are as before: Asian 19:00-04:00, London 03:00-12:00, New York 08:00-17:00, New York time. With them, nothing changes.
+- Only the Sessions group counts, and the first zone of each name: London AM, London PM or a killzone named London don't change London. A session whose zone is renamed or deleted keeps its starting times.
+- Overlaps follow the times: the profile names both sessions while both are open (As/Ldn, Ldn/NY).
+- Times that leave a gap between sessions: a moment in the gap belongs to the session that opened last that day, and before any has (17:00 to Asia's open, say), to the first to open. Stats counts it the same way, its trading day starting at 17:00 New York. With the starting times the only gap is 17:00-19:00, which stays Asia.
+- A session whose start and end are the same is never open.
+
+**Files:** unchanged; 1.72.02 opens everything 1.72.03 saves.
 
 ## 1.72.02
 
