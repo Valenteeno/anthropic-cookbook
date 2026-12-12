@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_25.mq5 (1.72.04), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_26.mq5 (1.72.05), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -737,7 +737,8 @@ int main()
    ZoneLiveState(g_test_now);
    CHECK(g_zlive_on && g_zlive_ink==clrOrange);                          // London Close KZ is the shortest live zone at 10:15
    CHECK(g_zbutton_tip.find("Live: London Close KZ")!=string::npos && g_zbutton_tip.find("Next: Macro 10:50 in 35 min")!=string::npos);
-   CHECK(g_zbutton_tip.find("New York 10:15")!=string::npos);
+   CHECK(g_zbutton_tip.find("Server 17:15")!=string::npos);   // the clock shown (1.72.05): server time to start with
+   g_zact.clock=1;ZoneLiveState(g_test_now);CHECK(g_zbutton_tip.find("New York 10:15")!=string::npos);g_zact.clock=0;ZoneLiveState(g_test_now);
 
    // ---- alerts: once per zone and day across charts, within the start minute
    int nyk=FindZone(g_zact,"NY Lunch");g_zact.zones[nyk].alert=true;
@@ -877,8 +878,12 @@ int main()
        CHECK(g_zvis[v].xh==g_zvis[v].x1+180);                                   // extended to the taken time
        CHECK(FindZoneAt(g_zvis[v].x1+60,g_zvis[v].yh,occ,kind) && occ==i && kind==5);
        ZoneTip(occ,kind,lines,accent);
-       bool status=false;for(int q=0;q<ArraySize(lines);q++)if(lines[q]=="Status\tTaken 03:00 New York, Tue")status=true;
-       CHECK(lines[1]=="Range high, extended" && status && lines[2]=="Price\t"+DoubleToString(g_zocc[i].hi,_Digits));
+       bool status=false,server=false;for(int q=0;q<ArraySize(lines);q++){if(lines[q]=="Status\tTaken 10:00")status=true;if(lines[q].rfind("Server\t",0)==0)server=true;}
+       CHECK(lines[1]=="Range high, extended" && status && server && lines[2]=="Price\t"+DoubleToString(g_zocc[i].hi,_Digits));
+       // New York time (1.72.05: Zones window, Visualization): taken 03:00 New York, a day after the zone's Monday
+       g_zact.clock=1;ZoneTip(occ,kind,lines,accent);status=false;server=false;bool ny=false;
+       for(int q=0;q<ArraySize(lines);q++){if(lines[q]=="Status\tTaken 03:00 New York, Tue")status=true;if(lines[q].rfind("Server\t",0)==0)server=true;if(lines[q].rfind("New York\t",0)==0)ny=true;}
+       CHECK(status && ny && !server);g_zact.clock=0;
        CHECK(!FindZoneAt(g_zvis[v].x1+240,g_zvis[v].yh,occ,kind) || kind!=5);       // beyond the sweep: no longer this line
        CHECK(FindZoneAt(g_zvis[v].x0+3,g_zvis[v].yl,occ,kind) && kind==2);        // range box edge
        // The untaken low runs on to the right edge, past the swept high.
@@ -1798,11 +1803,11 @@ int main()
     {int occ=-1,part=-1;CHECK(FindPPAt(500,286,occ,part) && occ==l && part==0);
      MQLArr<string> lines;color accent=clrNONE;PPTip(occ,part,lines,accent);
      std::vector<string> v(lines.v.begin(),lines.v.end());
-     CHECK(lines[0]=="LNH" && PPHasLine(v,"Price\t1.10500") && PPHasLine(v,"Status\tTaken Tue 13:05 New York") && PPHasLine(v,"Formed\tTue 05:12 New York") && accent==clrRoyalBlue);}
+     CHECK(lines[0]=="LNH" && PPHasLine(v,"Price\t1.10500") && PPHasLine(v,"Status\tTaken Tue 20:05") && PPHasLine(v,"Formed\tTue 12:12") && accent==clrRoyalBlue);}
     g_pact.rows[fvg].parts=FPPP_BOX;g_dirty=true;Render();
     {int occ=-1,part=-1;CHECK(FindPPAt(660,297,occ,part) && occ==fv && part==3);
      MQLArr<string> lines;color accent=clrNONE;PPTip(occ,part,lines,accent);std::vector<string> v(lines.v.begin(),lines.v.end());
-     CHECK(lines[0]=="NY FPFVG AM "+Glyph(0x25BC) && PPHasLine(v,"Top\t1.10180") && PPHasLine(v,"Bottom\t1.10010") && PPHasLine(v,"Status\tFilled Tue 12:30 New York"));}
+     CHECK(lines[0]=="NY FPFVG AM "+Glyph(0x25BC) && PPHasLine(v,"Top\t1.10180") && PPHasLine(v,"Bottom\t1.10010") && PPHasLine(v,"Status\tFilled Tue 19:30"));}
     g_pact.rows[fvg].parts=FPPP_BOX|FPPP_CE;g_dirty=true;Render();
 
     // ---- select one: ray it back or hide it on this chart, or open its row
@@ -2257,7 +2262,7 @@ int main()
     g_pact.taken_show=1;g_psel_uid=0;g_dirty=true;Render();{int k=LineOf(l,0);CHECK(k>=0 && g_ppline[k].x1==900);}  // extended: shown with taken levels hidden
     g_pact.taken_show=0;CHECK(PPPress(500,285));g_dirty=true;Render();
     g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Reset"))>=0 && HitUI(g_pchip_x+U(266),g_pchip_y+5));
-    {MQLArr<string> lines;color accent=clrNONE;PPTip(l,0,lines,accent);std::vector<string> v(lines.v.begin(),lines.v.end());CHECK(PPHasLine(v,"Extended by hand to Tue 15:00 New York"));}
+    {MQLArr<string> lines;color accent=clrNONE;PPTip(l,0,lines,accent);std::vector<string> v(lines.v.begin(),lines.v.end());CHECK(PPHasLine(v,"Extended by hand to Tue 22:00"));}
     {int k=LineOf(l,1);CHECK(k>=0 && g_ppline[k].x1==999);}                                                       // its low: as it was
     CHECK(PPDragBegin(900,285));PPDragMove(100,285);CHECK(g_pocc[l].pend[0]==SV(2026,11,17,5,13));                 // not before the candle it starts from
     {long lp=27;double dp=0;string sp="";OnChartEvent(CHARTEVENT_KEYDOWN,lp,dp,sp);}                                 // Esc: back to 15:00
@@ -2595,7 +2600,7 @@ int main()
        g_zact.zones[lz].ends=4;g_zact.zones[lz].cast=1;g_dirty=true;Render();
        ZoneX(FPNYToServer(NY(2026,11,17,17,0),1,2),ex);CHECK(g_zvis[v].xh==ex && g_zvis[v].xm==ex);
        ZoneTip(o,5,lines,accent);std::vector<string> v5(lines.v.begin(),lines.v.end());
-       CHECK(PPHasLine(v5,"Runs\tCast forward 1 trading day (to Tue 17:00 New York)"));
+       CHECK(PPHasLine(v5,"Runs\tCast forward 1 trading day (to Wed 00:00)"));
        g_zact.zones[lz].ends=3;g_dirty=true;Render();ZoneX(FPNYToServer(NY(2026,11,20,17,0),1,2),ex);CHECK(g_zvis[v].xl==ex);
        ZoneTip(o,6,lines,accent);std::vector<string> v6(lines.v.begin(),lines.v.end());CHECK(PPHasLine(v6,"Runs\tTo the end of the week"));
        // An end the chart can't place yet (past its last candle): the right edge.
@@ -2608,7 +2613,7 @@ int main()
        g_zact.zones[lz].open_line=3;g_dirty=true;Render();ZoneX(FPNYToServer(NY(2026,11,20,17,0),1,2),ex);CHECK(g_zvis[v].xe==ex);
        g_zact.zones[lz].open_line=4;g_zact.zones[lz].cast=2;g_dirty=true;Render();ZoneX(FPNYToServer(NY(2026,11,18,17,0),1,2),ex);CHECK(g_zvis[v].xe==ex);
        ZoneTip(o,4,lines,accent);std::vector<string> v4(lines.v.begin(),lines.v.end());
-       CHECK(PPHasLine(v4,"Runs\tCast forward 2 trading days (to Wed 17:00 New York)"));
+       CHECK(PPHasLine(v4,"Runs\tCast forward 2 trading days (to Thu 00:00)"));
        // Lines that reach into the view keep their zone drawn when it formed before it.
        g_zact.zones[lz].open_line=0;g_zact.zones[lz].ends=4;g_zact.zones[lz].cast=1;
        g_cull_ok=true;g_vt0=(datetime)FPNYToServer(NY(2026,11,17,6,0),1,2);g_vt1=g_vt0+8*3600;g_dirty=true;Render();
@@ -3102,7 +3107,7 @@ int main()
     g_pact.rows[lon].ends=0;g_dirty=true;Render();{int k=Line(l,0);CHECK(k>=0 && g_ppline[k].x1==xt);}
     // The hover info says where a taken line runs to.
     {MQLArr<string> ln;color c=clrNONE;g_pact.taken_end=3;PPTip(l,0,ln,c);std::vector<string> v3(ln.v.begin(),ln.v.end());
-     CHECK(PPHasLine(v3,"Runs\tCast forward 2 trading days (to Thu 17:00 New York)"));
+     CHECK(PPHasLine(v3,"Runs\tCast forward 2 trading days (to Fri 00:00)"));
      g_pact.taken_end=4;PPTip(l,0,ln,c);std::vector<string> v4(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v4,"Runs\tUntil its day leaves the look back"));
      g_pact.taken_end=1;PPTip(l,0,ln,c);std::vector<string> v1(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v1,"Runs\tTo the end of that day"));
      g_pact.taken_end=0;PPTip(l,0,ln,c);std::vector<string> v0(ln.v.begin(),ln.v.end());
@@ -3353,7 +3358,8 @@ int main()
     CHECK(FPPPartName(g_pact.rows[mo],0)=="Ten high" && FPPPartName(g_pact.rows[mo],1)=="Ten low" && FPPPartName(g_pact.rows[mo],5)=="Ten close" && FPPPartName(g_pact.rows[mo],4)=="Ten");
     g_pact.rows[mo].hname="10 O";CHECK(FPPPartName(g_pact.rows[mo],4)=="10 O" && FPPPartName(g_pact.rows[mo],0)=="Ten high");g_pact.rows[mo].hname="";
     {MQLArr<string> ln;color c=clrNONE;PPTip(o,0,ln,c);std::vector<string> v(ln.v.begin(),ln.v.end());
-     CHECK(!v.empty() && v[0]=="Ten high" && PPHasLine(v,"Candle\t10:00 to 11:00 New York"));}
+     CHECK(!v.empty() && v[0]=="Ten high" && PPHasLine(v,"Candle\t17:00 to 18:00"));
+     g_zact.clock=1;PPTip(o,0,ln,c);v.assign(ln.v.begin(),ln.v.end());CHECK(PPHasLine(v,"Candle\t10:00 to 11:00 New York"));g_zact.clock=0;}
     // ---- while the candle forms: its open, high and low so far; its close, CE and quadrants once it has closed
     g_test_now=SV(2026,11,17,10,30);Bars(g_test_now);g_pocc_n=0;Build();o=OccOf(mo,dtue);                     // (the clock set back: read afresh)
     CHECK(o>=0 && g_pocc[o].live && std::fabs(g_pocc[o].hi-1.1030)<1e-9);
@@ -3422,7 +3428,7 @@ int main()
         int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
         datetime a=SV(2026,11,17,5,12);
         CHECK(g_nav_calls==n0+1 && g_nav_pos==(int)CHART_END && g_nav_shift==Expect(a) && g_nav_shift<0 && !g_autoscroll);
-        CHECK(!PPSelValid() && g_status=="Where it formed: Tue 05:12 New York.");
+        CHECK(!PPSelValid() && g_status=="Where it formed: Tue 12:12.");
         // With an end dragged by hand the Reset end button follows Origin.
         g_fake_ticks+=1000;BeginMouse(x,y);EndMouse(x,y);
         g_pocc[l].pend[0]=SV(2026,11,17,13,0);g_ui_dirty=true;BuildUI();
@@ -3449,7 +3455,7 @@ int main()
         g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0 && g_pchip_w==312);
         int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
         CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(g_zocc[oc].ts) && !g_autoscroll && !ZLSelValid());
-        CHECK(g_status=="Where London KZ starts: Mon 02:00 New York.");
+        CHECK(g_status=="Where London KZ starts: Mon 09:00.");
        }
      g_zact.enabled=false;g_zcfg.enabled=false;g_zocc_n=0;}
     // ---- a Fib level: the drawing's first anchor, wherever it was drawn from; the drawing stays selected
@@ -3461,7 +3467,7 @@ int main()
      g_ui_dirty=true;BuildUI();CHECK(RegFind(UIS("X.Go"))>=0);
      int n0=g_nav_calls;g_autoscroll=true;Click(UIS("X.Go"));
      CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(SV(2026,11,17,7,0)) && !g_autoscroll && !FLSelValid() && g_selected==0);
-     CHECK(g_status=="First anchor of Origin fib: Tue 07:00 New York.");
+     CHECK(g_status=="First anchor of Origin fib: Tue 14:00.");
      // The list's go-to still centres a drawing (between its anchors) and selects it.
      g_selected=-1;n0=g_nav_calls;GoTo(0);CHECK(g_nav_calls==n0+1 && g_nav_shift==Expect(SV(2026,11,17,8,0)) && g_selected==0);
      // Before the chart's first candle: nothing moves, and the status says so.
@@ -3690,7 +3696,13 @@ int main()
        g_rec_body=false;
        {bool exact=false;for(auto& x:g_body_texts)if(x=="tests")exact=true;CHECK(exact);}   // the Summary's first figure
        CHECK(BodySaid("tests") && BodySaid("Reached before price came back to the line") && BodySaid("trap rate: of 0 closes through") && BodySaid("Rejections, checked on each higher timeframe"));
-       CHECK(BodySaid("Every test, in order") && BodySaid("No flip yet: the line has kept one role.") && BodySaid("Tests by hour, New York") && BodySaid("Study: every line on this chart"));
+       CHECK(BodySaid("Every test, in order") && BodySaid("No flip yet: the line has kept one role.") && BodySaid("Tests by hour, server time") && BodySaid("Study: every line on this chart"));
+       {g_zact.clock=1;g_body_texts.clear();g_rec_body=true;LSClick("Tab9");g_ui_dirty=true;BuildUI();
+        for(int y=g_ls_bh;y<g_ls_content;y+=g_ls_bh){g_ls_scroll=y;LSDrawBody();}
+        g_ls_scroll=0;g_rec_body=false;CHECK(BodySaid("Tests by hour, New York") && !BodySaid("Tests by hour, server time"));
+        g_body_texts.clear();g_rec_body=true;LSClick("Tab0");g_ui_dirty=true;BuildUI();g_rec_body=false;
+        CHECK(BodySaid(" New York. Read on "));g_zact.clock=0;
+        g_body_texts.clear();g_rec_body=true;g_ls_body_dirty=true;LSDrawBody();g_rec_body=false;CHECK(BodySaid(", formed ") && !BodySaid(" New York. Read on "));}
        // Events: a click on an event finds its candle on the chart
        LSClick("Tab11");g_ui_dirty=true;BuildUI();
        CHECK(g_ls_hit_n>=3);
@@ -4068,7 +4080,8 @@ int main()
     {auto t=Tip(3);
      CHECK(t.size()==9 && t[0]=="Tue "+TimeToString(g_chart[3].time,TIME_DATE) && t[1]=="EURUSD  D1" && t[6].rfind("Range\t",0)==0);
      CHECK(t[7]=="Profile\tLdn LOD 12:12"+ar+"Ldn/NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
-    {auto t=Tip(2);CHECK(t[0].rfind("Wed ",0)==0 && t[7]=="Profile\tAsia HOD 04:00"+ar+"NY LOD 22:00" && t[8]=="Path\tAsia"+sp+"NY LL");}
+    {auto t=Tip(2);CHECK(t[0].rfind("Wed ",0)==0 && t[7]=="Profile\tAsia HOD 04:00"+ar+"NY LOD 22:00" && t[8]=="Path\tAsia"+sp+"NY LL");
+     g_zact.clock=1;t=Tip(2);CHECK(t[7]=="Profile\tAsia HOD 21:00"+ar+"NY LOD 15:00");g_zact.clock=0;}   // 1.72.05: New York time when chosen, at once
     {auto t=Tip(0);CHECK(t[0].rfind("Fri ",0)==0 && t[7]=="Profile\tNY HOD 20:00"+ar+"NY LOD 22:00" && t[8]=="Path\tAsia"+sp+"NY HH LL");}
     {auto t=Tip(1);CHECK(t[7]=="Profile\tAsia HOD+LOD 01:00" && t[8]=="Path\tAsia");}   // Thursday: flat, both at its first minute
     // the low in the Asia and London overlap (worked out again at once: the day's low moved)
@@ -4166,6 +4179,40 @@ int main()
     {auto t=Tip(0);CHECK(t[8]=="Unswept\tnone" && t[9]=="Closes\t3 up"+dt+"1 down"+dt+"1 flat" && t[10]=="Longest\t2 up"+dt+"1 down");}
     _Period=was;g_tf=TFIndex(PERIOD_H1);g_bars=keep_bars;g_chart.clear();g_tf_real=false;g_ct_day=0;g_zact=keep_zones;ZoneResolveBroker();
    }
+
+   // ==== 1.72.05: the clock times are shown in: the broker's server time to start with, or New York time (Zones window,
+   // Visualization). Zone and session times are entered in New York time either way. A broker on New York + 7 h.
+   {FPZoneConfig keep=g_zact;FPZoneDefaults(g_zact,false);g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
+    datetime t=SV(2026,11,17,5,12);long now=g_test_now;g_test_now=SV(2026,11,17,10,15);
+    CHECK(g_zact.clock==0 && FPPTimeText(t)=="Tue 12:12" && LSWhen(t)=="Tue 12:12" && CTClock(t)=="12:12" && FPShowStamp(t)=="2026.11.17 12:12" && FPShowMinute(120)==540);
+    ZoneFireAlert("London KZ",120,true);CHECK(g_status.find("(09:00 server time)")!=string::npos);
+    CHECK(FPShowMinute(1140)==1560-1440 && FPPTimeText(SV(2026,11,16,19,30))=="Tue 02:30");   // Monday 19:30 New York: Tuesday 02:30 on the server
+    g_zact.clock=1;
+    CHECK(FPPTimeText(t)=="Tue 05:12 New York" && LSWhen(t)=="Tue 05:12" && CTClock(t)=="05:12" && FPShowStamp(t)=="2026.11.17 05:12 New York" && FPShowMinute(120)==120);
+    ZoneFireAlert("London KZ",120,true);CHECK(g_status.find("(02:00 New York)")!=string::npos);
+    CHECK(FPPTimeText(SV(2026,11,16,19,30))=="Mon 19:30 New York");
+    // an intraday candle's time
+    {int was=_Period;_Period=PERIOD_H1;g_tf=TFIndex(PERIOD_H1);MqlRates r{};r.time=t;r.open=1.1;r.high=1.1;r.low=1.1;r.close=1.1;
+     std::vector<MqlRates> kc=g_chart;g_chart.assign(1,r);
+     MQLArr<string> tl;color ac=clrNONE;CandleTip(0,tl,ac);CHECK(tl.v[0]=="2026.11.17 05:12 New York");
+     g_zact.clock=0;CandleTip(0,tl,ac);CHECK(tl.v[0]==TimeToString(t,TIME_DATE|TIME_MINUTES));
+     g_chart=kc;_Period=was;g_tf=TFIndex(PERIOD_H1);}
+    // a server behind New York (GMT-5 all year, New York on summer time): its minute wraps back across midnight
+    {g_zact.broker_mode=2;g_zact.broker_gmt=-5;ZoneResolveBroker();g_test_now=(datetime)FPNYToServer(NY(2026,7,1,12,0),g_zmode,g_zgmt);
+     CHECK(FPShowMinute(30)==1410);   // 00:30 New York (EDT) = 23:30 on the server
+     g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();g_test_now=SV(2026,11,17,10,15);}
+    // the setting: bit 16 of the zone settings flags, set for New York; files without it read server time
+    {FPZoneConfig d;FPZoneDefaults(d,false);CHECK(d.clock==0);d.clock=1;CHECK(FPZWriteFile("ck.zones",d));
+     auto Flags=[&](){return (int)((uchar)g_disk["ck.zones"][8]|((uchar)g_disk["ck.zones"][9]<<8)|((uchar)g_disk["ck.zones"][10]<<16)|((uchar)g_disk["ck.zones"][11]<<24));};
+     FPZoneConfig r;CHECK((Flags()&(1<<16))!=0 && FPZReadFile("ck.zones",r) && r.clock==1 && r.day_info);
+     d.clock=0;CHECK(FPZWriteFile("ck.zones",d) && (Flags()&(1<<16))==0 && FPZReadFile("ck.zones",r) && r.clock==0);}
+    // the Zones window, Visualization: Server and New York, previewed at once
+    {FPZoneConfig kc=g_zcfg;g_zcfg=g_zact;OpenZones();g_ztab=1;g_ui_dirty=true;BuildUI();
+     CHECK(g_zeditor && RegFind(UIS("Z.ClockS"))>=0 && RegFind(UIS("Z.ClockN"))>=0 && g_reg[RegFind(UIS("Z.ClockS"))].bg==(int)clrLightSteelBlue);
+     Click(UIS("Z.ClockN"));CHECK(g_zedit.clock==1 && g_zact.clock==1);g_ui_dirty=true;BuildUI();
+     CHECK(g_reg[RegFind(UIS("Z.ClockN"))].bg==(int)clrLightSteelBlue && g_reg[RegFind(UIS("Z.ClockS"))].bg==(int)clrWhite);
+     Click(UIS("Z.ClockS"));CHECK(g_zedit.clock==0 && g_zact.clock==0);CloseZones();g_zcfg=kc;}
+    g_zact=keep;ZoneResolveBroker();g_test_now=now;}
 
    std::printf(fails?"%d FAILED\n":"all tests passed\n",fails);
    return fails?1:0;
