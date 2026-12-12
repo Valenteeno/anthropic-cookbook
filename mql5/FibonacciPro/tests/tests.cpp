@@ -1,4 +1,4 @@
-// Behavioural tests for Fibonacci_Pro_24.mq5 (1.72.03), translated to fp5.cpp by translate.py.
+// Behavioural tests for Fibonacci_Pro_25.mq5 (1.72.04), translated to fp5.cpp by translate.py.
 #define TEST_OWN_XY
 #define TEST_OWN_FILES
 #define TEST_OWN_TIME
@@ -681,7 +681,7 @@ int main()
     FPZoneConfig old;CHECK(FPZReadFile("old.zones",old) && old.count==2);
     CHECK(old.zones[0].midline && old.zones[0].stack==0 && old.zones[0].distance==0);   // top-edge marker: distance reset
     CHECK(old.zones[1].midline && old.zones[1].distance==6);                            // above-high marker keeps its gap
-    CHECK(old.cut==1 && old.fib_lower==0);                                              // no bits: Half, Full
+    CHECK(old.cut==1 && old.fib_lower==0 && old.day_info);                             // no bits: Half, Full, day info on
    }
    {FPZoneConfig d;FPZoneDefaults(d,false);CHECK(d.cut==1 && d.fib_lower==0 && FPZ_SCHEMA==3);
     for(int cut=0;cut<3;cut++)for(int fl=0;fl<3;fl++)
@@ -2660,7 +2660,7 @@ int main()
     // Candles at x 140, 200 and 260, from y 220 to 280: inside the zone, clear of its CE line.
     g_chart.clear();
     for(int x: {260,200,140}){MqlRates r{};r.time=g_xy_t0+60L*x;r.open=P(230);r.close=P(270);r.high=P(220);r.low=P(280);g_chart.push_back(r);}
-    g_zact.enabled=false;g_mouse_in=true;
+    g_zact.enabled=false;g_zact.day_info=false;g_mouse_in=true;   // (1.72.04's day info over open chart space: off here)
     auto Hover=[&](int x,int y){g_mouse_x=x;g_mouse_y=y;UpdateHover();return g_tip_visible?g_tip_key:string("");};
     string cand=_Symbol+"  ";
     string t=Hover(200,270);CHECK(t.find(cand)!=string::npos && t.find("Open\t")!=string::npos && t.find("In\tORG")!=string::npos);  // the candle, in the ORG
@@ -3999,7 +3999,15 @@ int main()
      for(auto& q:at)CHECK(CTPart(SV(2026,11,24,q[0],q[1]),op,ss,se)==q[2]);
      CHECK(CTPart(SV(2026,11,23,17,0),op,ss,se)==1 && CTPart(SV(2026,11,23,17,30),op,ss,se)==1 && CTPart(SV(2026,11,23,18,59),op,ss,se)==1 && CTPart(SV(2026,11,23,19,0),op,ss,se)==1 && CTPart(SV(2026,11,23,23,59),op,ss,se)==1 && CTPart(SV(2026,11,24,0,0),op,ss,se)==1);
      CHECK(CTPart(SV(2026,11,24,17,30),SV(2026,11,23,19,0),ss,se)==4 && CTPart(SV(2026,11,24,18,59),SV(2026,11,23,19,0),ss,se)==4);   // a day opening at 19:00 (a broker on GMT): its end is New York's
-     CHECK(CTPartName(1,ss)=="Asia" && CTPartName(3,ss)=="As/Ldn" && CTPartName(2,ss)=="Ldn" && CTPartName(6,ss)=="Ldn/NY" && CTPartName(4,ss)=="NY" && CTPartName(7,ss)=="As/Ldn/NY" && CTPartName(5,ss)=="As/NY");}
+     datetime t9=SV(2026,11,24,9,0);
+     CHECK(CTPartName(1,t9,ss)=="Asia" && CTPartName(2,t9,ss)=="Ldn" && CTPartName(4,t9,ss)=="NY");
+     CHECK(CTPartName(3,SV(2026,11,24,3,30),ss)=="As/Ldn" && CTPartName(6,t9,ss)=="Ldn/NY");
+     // 1.72.04: two at once in the order they opened: New York 08:00-20:00 still running when Asia opens at 19:00
+     // reads NY/As; New York 02:00-08:00 opening during Asia reads As/NY
+     {MQLArr<int> s2,e2;FPSessionTimes(s2,e2);s2[2]=480;e2[2]=1200;
+      CHECK(CTPart(SV(2026,11,23,19,30),op,s2,e2)==5 && CTPartName(5,SV(2026,11,23,19,30),s2)=="NY/As");
+      s2[2]=120;e2[2]=480;CHECK(CTPart(SV(2026,11,24,3,0),op,s2,e2)==7 && CTPartName(5,SV(2026,11,24,2,30),s2)=="As/NY" && CTPartName(7,SV(2026,11,24,3,0),s2)=="As/NY/Ldn");}
+     CHECK(CTClock(SV(2026,11,24,5,12))=="12:12");}   // the broker's server time
     // 1.72.03: the sessions are the Sessions zones' times, on or off: by name (Asian or Asia, London, New York or NY),
     // in the Sessions group only; a session without its zone keeps its own times
     {CHECK(FPSessionOfName("Asian")==0 && FPSessionOfName("  asia ")==0 && FPSessionOfName("LONDON")==1 && FPSessionOfName("New York Session")==2 && FPSessionOfName("NY")==2);
@@ -4059,37 +4067,75 @@ int main()
     CHECK(g_chart.size()==5 && g_chart[3].time==SV(2026,11,23,17,0) && LSNear(g_chart[3].high,1.1050) && LSNear(g_chart[3].low,1.0970));
     {auto t=Tip(3);
      CHECK(t.size()==9 && t[0]=="Tue "+TimeToString(g_chart[3].time,TIME_DATE) && t[1]=="EURUSD  D1" && t[6].rfind("Range\t",0)==0);
-     CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
-    {auto t=Tip(2);CHECK(t[0].rfind("Wed ",0)==0 && t[7]=="Profile\tAsia HOD 21:00"+ar+"NY LOD 15:00" && t[8]=="Path\tAsia"+sp+"NY LL");}
-    {auto t=Tip(0);CHECK(t[0].rfind("Fri ",0)==0 && t[7]=="Profile\tNY HOD 13:00"+ar+"NY LOD 15:00" && t[8]=="Path\tAsia"+sp+"NY HH LL");}
-    {auto t=Tip(1);CHECK(t[7]=="Profile\tAsia HOD+LOD 18:00" && t[8]=="Path\tAsia");}   // Thursday: flat, both at its first minute
+     CHECK(t[7]=="Profile\tLdn LOD 12:12"+ar+"Ldn/NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
+    {auto t=Tip(2);CHECK(t[0].rfind("Wed ",0)==0 && t[7]=="Profile\tAsia HOD 04:00"+ar+"NY LOD 22:00" && t[8]=="Path\tAsia"+sp+"NY LL");}
+    {auto t=Tip(0);CHECK(t[0].rfind("Fri ",0)==0 && t[7]=="Profile\tNY HOD 20:00"+ar+"NY LOD 22:00" && t[8]=="Path\tAsia"+sp+"NY HH LL");}
+    {auto t=Tip(1);CHECK(t[7]=="Profile\tAsia HOD+LOD 01:00" && t[8]=="Path\tAsia");}   // Thursday: flat, both at its first minute
     // the low in the Asia and London overlap (worked out again at once: the day's low moved)
     Tip(3);PPSetBar(2026,11,24,3,30,1.1,1.1001,1.0960,1.1);Chart();
-    {auto t=Tip(3);CHECK(t[7]=="Profile\tAs/Ldn LOD 03:30"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"As/Ldn LL"+sp+"Ldn/NY HH");}
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tAs/Ldn LOD 10:30"+ar+"Ldn/NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"As/Ldn LL"+sp+"Ldn/NY HH");}
     PPSetBar(2026,11,24,3,30,1.1,1.1001,1.0999,1.1);Chart();
     // one candle takes both: the low first when it closed up, the high first when it closed down
     PPSetBar(2026,11,23,6,0,1.0980,1.1030,1.0970,1.1020);Chart();
-    {auto t=Tip(4);CHECK(t[0].rfind("Mon ",0)==0 && t[7]=="Profile\tLdn HOD+LOD 06:00" && t[8]=="Path\tAsia"+sp+"Ldn LL HH");}
+    {auto t=Tip(4);CHECK(t[0].rfind("Mon ",0)==0 && t[7]=="Profile\tLdn HOD+LOD 13:00" && t[8]=="Path\tAsia"+sp+"Ldn LL HH");}
     PPSetBar(2026,11,23,6,0,1.1020,1.1030,1.0970,1.0980);Chart();
     {auto t=Tip(4);CHECK(t[8]=="Path\tAsia"+sp+"Ldn LL HH");}   // the same day's high and low: kept for a second
     g_fake_ticks+=1000;
     {auto t=Tip(4);CHECK(t[8]=="Path\tAsia"+sp+"Ldn HH LL");}
     // no minutes that far back: 5-minute candles (the same times); nor those: 15-minute ones, and it says so
     g_m1_from=SV(2026,11,25,17,0);g_ct_day=0;
-    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:10"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 12:10"+ar+"Ldn/NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH");}
     g_m5_from=SV(2026,11,25,17,0);g_ct_day=0;
-    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:00"+ar+"Ldn/NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH  (M15)");}
+    {auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 12:00"+ar+"Ldn/NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"Ldn/NY HH  (M15)");}
     g_m1_from=0;g_m5_from=0;
     // candles that don't make the day's high and low (even by a few points): no profile
     {g_chart[3].high=1.2;auto t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
      g_chart[3].high=1.1050+5*_Point;t=Tip(3);CHECK(t.size()==8 && t[7]=="Profile\tno intraday candles");
-     g_chart[3].high=1.1050+2*_Point;t=Tip(3);CHECK(t.size()==9 && t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15");Chart();}
+     g_chart[3].high=1.1050+2*_Point;t=Tip(3);CHECK(t.size()==9 && t[7]=="Profile\tLdn LOD 12:12"+ar+"Ldn/NY HOD 17:15");Chart();}
     // 1.72.03: with London 02:00-05:00 and New York 07:00-10:00 in the Zones window, Tuesday's low formed after London
     // closed (London's, the last to open) and its high after New York closed (New York's)
     {Tip(3);g_zact=edited;g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();   // worked out again at once: the times changed
-     auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"NY HOD 10:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"NY HH");
+     auto t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 12:12"+ar+"NY HOD 17:15" && t[8]=="Path\tAsia"+sp+"Ldn LL"+sp+"NY HH");
      FPZoneDefaults(g_zact,false);g_zact.broker_mode=1;g_zact.broker_gmt=2;ZoneResolveBroker();
-     t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 05:12"+ar+"Ldn/NY HOD 10:15");}
+     t=Tip(3);CHECK(t[7]=="Profile\tLdn LOD 12:12"+ar+"Ldn/NY HOD 17:15");}
+    // 1.72.04: New York 08:00-20:00 in the Zones window: Tuesday opens in New York (17:00-19:00), and a high at 19:30
+    // New York, with New York still running when Asia opened, is NY/As's (02:30 server time)
+    {Tip(3);FPZoneConfig keep=g_zact;int ny=FindZone(g_zact,"New York");g_zact.zones[ny].end=1200;
+     PPSetBar(2026,11,23,19,30,1.1,1.1080,1.0999,1.1);Chart();
+     auto t=Tip(3);
+     CHECK(t[7]=="Profile\tNY/As HOD 02:30"+ar+"Ldn LOD 12:12" && t[8]=="Path\tNY"+sp+"NY/As HH"+sp+"Asia LL"+sp+"Ldn LL");
+     g_zact=keep;PPSetBar(2026,11,23,19,30,1.1,1.1001,1.0999,1.1);Chart();}
+    // 1.72.04: on H1 and lower, open chart space shows the day there, as a D1 chart would (Zones on or off)
+    {std::vector<string> d1=Tip(3);
+     _Period=PERIOD_H1;g_tf=TFIndex(PERIOD_H1);std::vector<MqlRates> keep_chart=g_chart;g_chart.clear();   // no candle under the pointer
+     long xt=g_xy_t0;g_xy_t0=SV(2026,11,24,0,0);                                          // x 600: Tuesday 10:00 New York
+     MQLArr<string> tl;color ac=clrNONE;
+     CHECK(g_zact.day_info && DayInfoAt(600,400,tl,ac) && tl.v==d1 && tl.v.size()==9);
+     CHECK(DayInfoAt(0,400,tl,ac) && tl.v==d1);                                           // its first minute
+     g_zact.enabled=false;CHECK(DayInfoAt(600,400,tl,ac));g_zact.enabled=true;            // Zones off: still
+     g_xy_t0=SV(2026,11,28,0,0);CHECK(!DayInfoAt(600,400,tl,ac));                        // Saturday: no day
+     g_xy_t0=SV(2026,11,24,0,0);
+     g_zact.day_info=false;CHECK(!DayInfoAt(600,400,tl,ac));g_zact.day_info=true;         // switched off in Visualization
+     _Period=PERIOD_H4;g_tf=TFIndex(PERIOD_H4);CHECK(!DayInfoAt(600,400,tl,ac));          // above H1: not
+     _Period=PERIOD_M5;g_tf=TFIndex(PERIOD_M5);CHECK(DayInfoAt(600,400,tl,ac) && tl.v==d1);
+     // through the hover, with nothing else under the pointer
+     {bool z=g_zact.enabled;g_zact.enabled=false;g_count=0;g_pact.enabled=false;g_mouse_in=true;g_prev_down=false;g_mouse_x=600;g_mouse_y=400;
+      HideTip();UpdateHover();CHECK(!HitUI(600,400) && g_tip_visible && g_tip_key.find("Profile\tLdn LOD 12:12")!=string::npos);
+      g_zact.day_info=false;HideTip();UpdateHover();CHECK(!g_tip_visible);g_zact.day_info=true;
+      bool hc=InpHoverCandleInfo,hf=InpHoverFibInfo;InpHoverCandleInfo=false;InpHoverFibInfo=false;   // no other hover info at all: the day's still
+      HideTip();UpdateHover();CHECK(g_tip_visible && g_tip_key.find("Profile\t")!=string::npos);InpHoverCandleInfo=hc;InpHoverFibInfo=hf;
+      g_zact.enabled=z;HideTip();g_mouse_in=false;}
+     g_xy_t0=xt;g_chart=keep_chart;_Period=PERIOD_D1;g_tf=TFIndex(PERIOD_D1);}
+    // ... its switch: the Zones window, Visualization (previewed at once); saved in a spare bit of the zone settings,
+    // set when off, so files without it (and the versions before, which ignore it) read it on
+    {FPZoneConfig kc=g_zcfg;g_zcfg=g_zact;OpenZones();CHECK(g_zeditor);g_ztab=1;g_ui_dirty=true;BuildUI();
+     CHECK(RegFind(UIS("Z.DayInfo"))>=0 && g_texts[UIS("Z.DayInfo")]=="[x] Day info in open space (H1 and lower)");
+     Click(UIS("Z.DayInfo"));CHECK(!g_zedit.day_info && !g_zact.day_info);
+     CloseZones();CHECK(!g_zeditor && g_zact.day_info);g_zcfg=kc;
+     FPZoneConfig d;FPZoneDefaults(d,false);CHECK(d.day_info);d.day_info=false;CHECK(FPZWriteFile("di.zones",d));
+     auto Flags=[&](){return (int)((uchar)g_disk["di.zones"][8]|((uchar)g_disk["di.zones"][9]<<8)|((uchar)g_disk["di.zones"][10]<<16)|((uchar)g_disk["di.zones"][11]<<24));};
+     FPZoneConfig r;CHECK((Flags()&(1<<15))!=0 && FPZReadFile("di.zones",r) && !r.day_info && r.hover==d.hover);
+     d.day_info=true;CHECK(FPZWriteFile("di.zones",d) && (Flags()&(1<<15))==0 && FPZReadFile("di.zones",r) && r.day_info);}
     // other timeframes keep their candle info as it was
     {_Period=PERIOD_H1;g_tf=TFIndex(PERIOD_H1);auto t=Tip(3);CHECK(t.size()==7 && t[0]==TimeToString(g_chart[3].time,TIME_DATE|TIME_MINUTES) && t[1]=="EURUSD  H1");}
     // ---- the week: Mon up, Tue up, Wed down (the week's low), Thu up (the week's high), Fri down

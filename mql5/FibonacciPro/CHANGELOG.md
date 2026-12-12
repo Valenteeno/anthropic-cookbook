@@ -4,7 +4,8 @@ Each version is kept as its own source file, so any version can be installed or 
 
 | Version | File | Status |
 |---|---|---|
-| 1.72.03 | `Fibonacci_Pro_24.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72.02 with the session times of the day profile and of Stats taken from the Sessions zones (Asian, London, New York), on or off. The calibration script is unchanged (1.66). |
+| 1.72.04 | `Fibonacci_Pro_25.mq5` + `Fibonacci_Pro_Calibrate.mq5` | **Current.** 1.72.03 with session overlaps named in the order their sessions opened (NY/As), the day profile's times in the broker's server time, and the day's info over open chart space on H1 and lower charts. The calibration script is unchanged (1.66). |
+| 1.72.03 | `Fibonacci_Pro_24.mq5` | Kept unchanged. Commit `75ce45e`. 1.72.02 with the session times of the day profile and of Stats taken from the Sessions zones (Asian, London, New York), on or off. |
 | 1.72.02 | `Fibonacci_Pro_23.mq5` | Kept unchanged. Commit `7930a07`. 1.72.01 with each line's hold chance in its hover info, and a day's and a week's profile in the candle hover info on D1 and W1 charts. |
 | 1.72.01 | `Fibonacci_Pro_22.mq5` | Kept unchanged. Commit `3aaaf13`. 1.72 with larger Stats text you can size (A- / A+), a scroll bar in the Stats window, and the touch band starting at 0. |
 | 1.72 | `Fibonacci_Pro_21.mq5` | Kept unchanged. Commit `5da7418`. 1.71.03 with Stats: a window that counts how price behaved at a selected line (tests, rejections, reversed trade-throughs, breaks, reactions, roles, gaps, structure shifts, streaks, sessions, other timeframes), a hold chance for its next test, and that chance on line labels. |
@@ -45,6 +46,21 @@ All versions read and write the same drawings file, presets and toolbar layout. 
 - 1.72 saves every file as 1.71.03 does, plus a Stats settings file that older versions don't open. Their Share skips its Stats part.
 - Stats settings saved by 1.72.01 can't be read by 1.72, which falls back to its backup or its defaults (details under 1.72.01). Every other file is as 1.72 saves it.
 - 1.72.02 and 1.72.03 save every file as 1.72.01 does.
+- 1.72.04 keeps one more zone setting in a spare bit of the zone settings; every version reads those files, older ones ignoring it.
+
+## 1.72.04
+
+The toolbar shows 1.72.04; the indicator's properties in MetaTrader show 1.72.
+
+**Overlaps named in the order their sessions opened.** Where New York still runs when Asia opens (New York set to end after Asia's start in the Zones window), the profile reads **NY/As**, and a high or low formed then is NY/As's. 1.72.03 called that overlap As/NY. As/Ldn and Ldn/NY read as before.
+
+**Profile times in the broker's server time.** The times of the day's low and high in the D1 hover info (Profile) are now the broker's server time, the time the chart's own axis shows. 1.72.02 and 1.72.03 gave New York time. Which session a moment is in is still worked out from the Sessions zones' times (entered in New York time) and the broker's clock set in the Zones window (Parameters, Broker time), so a session's start and end fall where the zones draw them.
+
+**The day's info over open chart space (H1 and lower).** On M1 to H1 charts, hovering open chart space, with no candle, line or zone under the pointer, shows the info of the day there, as a D1 chart does: weekday and date, open, high, low, close, range, profile and path.
+- Its switch: Zones window, Visualization, **Day info in open space (H1 and lower)**. On to start with. It works whether Zones is on or off.
+- Above H1, and over the weekend, it shows nothing.
+
+**Files:** the new switch is a spare bit of the zone settings (set when it is off), as 1.63's Fib-shading settings were added. Every version reads these files, older ones ignoring the bit, and a file from an older version reads as on.
 
 ## 1.72.03
 
